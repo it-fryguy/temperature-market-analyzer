@@ -71,6 +71,26 @@ test('pair table sorts by smallest loss, one-winner net, lowest investment, best
   ]);
 });
 
+test('observed extrema retain the exact temperature and exclude impossible winning legs', () => {
+  const sides = [
+    leg('Lower than 46°F', 'yes', '0.20', 1),
+    leg('Lower than 46°F', 'no', '0.20', 1),
+    leg('Lower than 47°F', 'yes', '0.20', 1),
+  ];
+  const low = scenarios(sides, 45.5, 'low');
+  assert.deepEqual(low.at(-1), { label: 'Exactly 45.5°F', low: 45.5, high: 45.5 });
+  const [lowPair] = scan(sides, low, settings, 1);
+  assert.deepEqual(lowPair.legs.map(leg => leg.side), ['yes', 'yes']);
+  assert.equal(lowPair.results.at(-1).profit, money('1.60'));
+  assert.equal(lowPair.bestWithOneWinner, null);
+  const high = scenarios(sides, 46, 'high');
+  assert.deepEqual(high[0], { label: 'Exactly 46°F', low: 46, high: 46 });
+  const [highPair] = scan(sides, high, settings, 1);
+  assert.deepEqual(highPair.legs.map(leg => leg.side), ['no', 'yes']);
+  assert.equal(highPair.results[0].profit, money('1.60'));
+  assert.equal(highPair.worst, money('0.60'));
+});
+
 test('recognizes the public climate event route and ignores the category listing', () => {
   const slug = 'daily-low-temperature-in-miami-december-3-2026-dec-03-2026';
   const market = new Market();

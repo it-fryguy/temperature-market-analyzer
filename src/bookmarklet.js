@@ -29,7 +29,7 @@ function install() {
       fieldset { border:1px solid #aabdc6; border-radius:8px; padding:8px; margin:10px 0 }
       .settings { display:grid; grid-template-columns:1fr 1fr; gap:8px }
       label { display:block }
-      input:not([type=checkbox]) { font:inherit; width:100%; min-width:0; padding:5px; border:1px solid #8ca1aa; border-radius:5px; background:white; color:inherit }
+      input:not([type=checkbox]), select { font:inherit; width:100%; min-width:0; padding:5px; border:1px solid #8ca1aa; border-radius:5px; background:white; color:inherit }
       button, summary { cursor:pointer }
       button { font:inherit; padding:6px 10px; color:white; background:#154d5c; border:0; border-radius:6px }
       #status { background:#e3edf0; padding:8px; border-radius:6px }
@@ -57,6 +57,11 @@ function install() {
         <label>Fixed fee per order ($)<input id="fixed" inputmode="decimal" value="0"></label>
         <label>Fee per contract ($)<input id="perContract" inputmode="decimal" value="0"></label>
         <label><input id="settlement" type="checkbox"> Also charge fees on winning legs at settlement</label>
+      </fieldset>
+      <fieldset class="settings"><legend>Temperature comparison</legend>
+        <label>Temperature (°F)<input id="temperature" inputmode="decimal" placeholder="Optional"></label>
+        <label>Use as<select id="temperature-mode"><option value="forecast">Forecast</option><option value="observed">Observed high or low</option></select></label>
+        <small id="temperature-note" style="grid-column:1/-1" role="status"></small>
       </fieldset>
       <details open><summary>Quotes and manual quantities</summary>
         <table><thead><tr><th scope="col">Contract</th><th scope="col">Buy YES</th><th scope="col">Buy NO</th></tr></thead><tbody id="contracts"></tbody></table>
@@ -170,7 +175,21 @@ function install() {
       append(manual, 'p', 'Enter valid nonnegative dollar amounts for both fees.');
       return;
     }
-    const outcomes = scenarios(rows);
+    const entry = get('temperature').value.trim();
+    const temperature = entry === '' ? null : Number(entry);
+    const observed = get('temperature-mode').value === 'observed' && temperature !== null;
+    const dailyExtreme = /^daily-(low|high)-temperature(?:-|$)/i.exec(slug)?.[1]?.toLowerCase();
+    const invalidTemperature = entry !== '' && (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(entry) || !Number.isFinite(temperature));
+    const temperatureNote = get('temperature-note');
+    const comparisonNote = invalidTemperature ? 'Enter a valid temperature in °F.'
+      : observed && !dailyExtreme ? 'Observed mode requires a daily high or low event.'
+      : observed ? `Use the running ${dailyExtreme} on the settlement scale. Showing outcomes at or ${dailyExtreme === 'low' ? 'below' : 'above'} ${temperature}°F.`
+      : '';
+    if (temperatureNote.textContent !== comparisonNote) temperatureNote.textContent = comparisonNote;
+    if (invalidTemperature || (observed && !dailyExtreme)) return;
+    const outcomes = observed ? scenarios(rows, temperature, dailyExtreme) : scenarios(rows);
+    const comparisonIndex = temperature === null ? -1 : outcomes.findIndex(({ low, high }) =>
+      low === high ? low === temperature : low < temperature && temperature < high);
     const filtersValid = settings.minimum !== null && settings.maximum !== null;
     if (invalidManual) append(manual, 'p', 'Use whole quantities from 0 to 10,000 and select only sides with a current ask.');
     else if (!manualLegs.length) append(manual, 'p', 'Enter a quantity beside each side you want to buy.');
@@ -189,18 +208,20 @@ function install() {
     }
     const matches = scan(sides, outcomes, settings, quantity);
     if (!matches.length) {
-      append(pairs, 'p', 'No pairs meet both limits at the current asks.');
+      append(pairs, 'p', observed ? 'No eligible pairs meet both limits at the current asks.' : 'No pairs meet both limits at the current asks.');
       return;
     }
     const table = append(pairs, 'table');
     table.setAttribute('aria-label', 'Equal-quantity pairs');
     const headers = append(append(table, 'thead'), 'tr');
-    for (const [label, description] of [
+    const columns = [
       ['°A', 'First temperature threshold'], ['Y/N', 'First position'],
       ['°B', 'Second temperature threshold'], ['Y/N', 'Second position'],
       ['$IN', 'Upfront amount'], ['2-W', 'Best-case net'],
       ['1-W', 'Highest net with exactly one winner'], ['2-L', 'Worst-case net'],
-    ]) {
+    ];
+    if (comparisonIndex !== -1) columns.push([`${temperature}°F`, `Net if settlement is ${temperature}°F`]);
+    for (const [label, description] of columns) {
       const header = append(headers, 'th', label);
       header.scope = 'col';
       header.title = description;
@@ -213,7 +234,9 @@ function install() {
         append(row, 'td', `${leg.lower ? '<' : '>'}${leg.point}`);
         append(row, 'td', leg.side === 'yes' ? 'Y' : 'N');
       }
-      for (const amount of [result.investment, result.best, result.bestWithOneWinner, result.worst]) {
+      const amounts = [result.investment, result.best, result.bestWithOneWinner, result.worst];
+      if (comparisonIndex !== -1) amounts.push(result.results[comparisonIndex].profit);
+      for (const amount of amounts) {
         append(row, 'td', amount === null ? '—' : format(amount).replace('$', ''));
       }
     }
@@ -224,6 +247,8 @@ function install() {
       labelsRequest?.abort();
       labelsRequest = undefined;
       labelsFailed = false;
+      get('temperature').value = '';
+      get('temperature-note').textContent = '';
       lastContracts = undefined;
       render(true);
     }

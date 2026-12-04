@@ -11,6 +11,7 @@ Open the Robinhood site, start the bookmarklet, and navigate to a temperature ev
 ## Analyze
 
 - The scanner checks pairs of distinct buy sides at the specified common quantity. It lists pairs that stay within the maximum upfront investment and meet the minimum net profit in every outcome where either leg wins. Each result shows the loss if neither leg can pay in an outcome.
+- Enter a comparison temperature to see each pair’s net if settlement lands there. Forecast mode leaves all settlement outcomes in play. For a daily high or low event, observed mode treats the running extreme as a settlement bound, excludes sides that can no longer win, and recalculates the table over the remaining outcomes. Enter observations on the same Fahrenheit scale as the contract settlement.
 - Enter quantities beside any set of available asks to analyze an unequal or multi-leg portfolio. Expand a result to see net profit or loss for each settlement scenario.
 - Fees default to zero. Enter a fixed per-order and/or per-contract fee. Each leg is treated as one order and its modeled fee rounds up to the next cent when necessary. The optional settlement fee applies the same schedule separately to winning legs. Check your actual fee schedule before interpreting the result.
 - Results assume all selected quantities fill at the quoted asks. The feed supplies neither executable quantity nor simultaneous fills. Missing asks are unavailable, including NO asks when only YES is quoted, and vice versa.
