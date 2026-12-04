@@ -70,8 +70,8 @@ export function scan(sides, outcomes, settings, quantity) {
       matches.push({ ...result, best, bestWithOneWinner });
     }
   }
-  return matches.sort((a, b) => b.best - a.best ||
-    (a.bestWithOneWinner ?? Infinity) - (b.bestWithOneWinner ?? Infinity) ||
-    a.worst - b.worst || b.investment - a.investment ||
+  return matches.sort((a, b) => a.worst - b.worst ||
+    (b.bestWithOneWinner ?? -Infinity) - (a.bestWithOneWinner ?? -Infinity) ||
+    b.investment - a.investment || a.best - b.best ||
     a.legs[0].point - b.legs[0].point || a.legs[1].point - b.legs[1].point);
 }

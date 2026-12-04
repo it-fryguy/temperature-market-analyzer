@@ -50,7 +50,7 @@ function install() {
       <p>Ask size and fills are unknown. Results assume every leg fills at its displayed ask. Enter your fee assumptions below.</p>
       <fieldset class="settings"><legend>Scanner and fee settings</legend>
         <label>Quantity per leg<input id="quantity" inputmode="numeric" value="1"></label>
-        <label>Minimum profit if any leg wins ($)<input id="minimum" inputmode="decimal" value="0.01"></label>
+        <label title="Net profit in dollars when one leg wins">Min profit if 1 wins<input id="minimum" inputmode="decimal" value="0.01"></label>
         <label>Maximum investment ($)<input id="maximum" inputmode="decimal" value="100"></label>
         <label>Fixed fee per order ($)<input id="fixed" inputmode="decimal" value="0"></label>
         <label>Fee per contract ($)<input id="perContract" inputmode="decimal" value="0"></label>

@@ -55,7 +55,7 @@ test('pair scan excludes pairs that need both legs to win to make a profit', () 
   assert.equal(scan(sides, scenarios(sides), { ...settings, minimum: 0, maximum: money('2') }, 1).length, 0);
 });
 
-test('pair table sorts by best net, one-winner net, worst net, then temperatures', () => {
+test('pair table sorts by worst net, one-winner net, investment, best net, then temperatures', () => {
   const sides = [
     leg('Lower than 45°F', 'yes', '0.20', 1),
     leg('Lower than 46°F', 'yes', '0.20', 1),
@@ -63,11 +63,11 @@ test('pair table sorts by best net, one-winner net, worst net, then temperatures
     leg('Lower than 48°F', 'yes', '0.20', 1),
   ];
   const matches = scan(sides, scenarios(sides), settings, 1);
-  assert.equal(matches[0].best, money('1.60'));
+  assert.equal(matches[0].best, money('0.60'));
   assert.equal(matches[0].bestWithOneWinner, money('0.60'));
-  assert.equal(matches[3].worst, money('0.60'));
+  assert.equal(matches.at(-1).worst, money('0.60'));
   assert.deepEqual(matches.map(result => result.legs.map(leg => leg.point)), [
-    [45, 46], [45, 48], [46, 48], [47, 48], [45, 47], [46, 47],
+    [45, 47], [46, 47], [45, 46], [45, 48], [46, 48], [47, 48],
   ]);
 });
 
