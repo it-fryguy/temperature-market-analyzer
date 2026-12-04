@@ -9,7 +9,7 @@ function decode(value) {
 }
 
 export function route(path) {
-  const match = /\/prediction-markets\/(?:events\/)?([^/]+)\/?$/.exec(path);
+  const match = /\/prediction-markets\/(?:(?:climate\/)?events\/)?([^/]+)\/?$/.exec(path);
   return match ? decode(match[1]) : '';
 }
 

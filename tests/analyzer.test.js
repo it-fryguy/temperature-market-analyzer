@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { money, threshold, scenarios, wins, evaluate, scan } from '../src/model.js';
-import { Market, requestInfo } from '../src/market.js';
+import { Market, requestInfo, route } from '../src/market.js';
 import { observe } from '../src/observe.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/market.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''));
@@ -44,6 +44,22 @@ test('pair scan respects exact limits and excludes a threshold gap', () => {
   assert.equal(scan(sides, outcomes, { ...settings, minimum: 300000 }, 1).length, 1);
   assert.equal(scan(sides, outcomes, { ...settings, minimum: 300001 }, 1).length, 0);
   assert.equal(scan(sides, outcomes, { ...settings, maximum: 699999 }, 1).length, 0);
+});
+
+test('recognizes the public climate event route and ignores the category listing', () => {
+  const slug = 'daily-low-temperature-in-miami-december-3-2026-dec-03-2026';
+  const market = new Market();
+  const listing = '/us/en/prediction-markets/climate/daily-low-temperature/';
+  assert.equal(route(listing), '');
+  assert.equal(route('/prediction-markets/climate/events/'), '');
+  market.navigate('/us/en/prediction-markets/climate/events/' + slug + '/');
+  assert.equal(route(market.path), slug);
+  const request = market.start(info(eventUrl.replace('example', slug)), 10);
+  assert.equal(market.accept(request, fixture, 11), true);
+  const batch = market.start(info(quoteUrl), 12);
+  assert.equal(market.accept(batch, fixture.quotes, 13), true);
+  market.navigate(listing);
+  assert.equal(market.current(14), null);
 });
 
 test('exact GET filtering and order-form exclusion', () => {
