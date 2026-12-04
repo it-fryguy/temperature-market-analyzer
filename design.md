@@ -12,7 +12,7 @@ Use exact endpoint matching and ignore order-form requests. Keep up to 32 event 
 
 Accept strict lower/higher temperature labels on one Fahrenheit scale. Require every label to parse before analysis. Enumerate the open intervals and exact boundary points over the real-valued settlement domain. YES pays one dollar when its condition is true. NO pays one dollar otherwise. This conservative domain includes any integer settlement and makes no assumptions about rounding by the venue.
 
-Use integer microdollars and whole contracts. Apply a configurable fixed per-order fee and per-contract fee, round each leg's fee up to a cent, and optionally apply the same schedule to winning legs at settlement. Compare maximum upfront investment and minimum worst-case profit after modeled fees. A zero-fee default is a scenario assumption. Ask size, executable liquidity, and simultaneous fills are unknown.
+Use integer microdollars and whole contracts. Apply a configurable fixed per-order fee and per-contract fee, round each leg's fee up to a cent, and optionally apply the same schedule to winning legs at settlement. Compare the upfront investment limit and the minimum net profit across outcomes with at least one winning leg after modeled fees. Report worst-case net across all outcomes, including those with no winners. A zero-fee default is a scenario assumption. Ask size, executable liquidity, and simultaneous fills are unknown.
 
 Scan distinct equal-quantity side pairs at a user-selected quantity. Evaluate manual portfolios with independent quantities, including more than two legs. Automated multi-leg optimization is deferred until its constraints and results can be validated.
 

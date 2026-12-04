@@ -39,15 +39,22 @@ function fee(quantity, settings) {
 
 export function evaluate(legs, outcomes, settings) {
   const investment = legs.reduce((total, leg) => total + leg.ask * leg.quantity + fee(leg.quantity, settings), 0);
+  let minimumWithWinner = null;
   const results = outcomes.map(outcome => {
-    const payout = legs.reduce((total, leg) => {
-      if (!wins(leg, outcome)) return total;
-      return total + leg.quantity * UNIT - (settings.settlement ? fee(leg.quantity, settings) : 0);
-    }, 0);
-    return { label: outcome.label, profit: payout - investment };
+    const winners = legs.filter(leg => wins(leg, outcome));
+    const payout = winners.reduce((total, leg) =>
+      total + leg.quantity * UNIT - (settings.settlement ? fee(leg.quantity, settings) : 0), 0);
+    const profit = payout - investment;
+    if (winners.length) minimumWithWinner = Math.min(minimumWithWinner ?? Infinity, profit);
+    return { label: outcome.label, profit };
   });
   const worst = results.reduce((lowest, result) => Math.min(lowest, result.profit), Infinity);
-  return { legs, investment, results, worst };
+  return { legs, investment, results, worst, minimumWithWinner };
+}
+
+export function meetsLimits(result, settings) {
+  return result.investment <= settings.maximum && result.minimumWithWinner > 0 &&
+    result.minimumWithWinner >= settings.minimum;
 }
 
 export function scan(sides, outcomes, settings, quantity) {
@@ -56,8 +63,8 @@ export function scan(sides, outcomes, settings, quantity) {
     for (let second = first + 1; second < sides.length; second++) {
       const legs = [sides[first], sides[second]].map(side => ({ ...side, quantity }));
       const result = evaluate(legs, outcomes, settings);
-      if (result.investment <= settings.maximum && result.worst >= settings.minimum) matches.push(result);
+      if (meetsLimits(result, settings)) matches.push(result);
     }
   }
-  return matches.sort((a, b) => b.worst - a.worst || a.investment - b.investment);
+  return matches.sort((a, b) => b.minimumWithWinner - a.minimumWithWinner || a.investment - b.investment);
 }

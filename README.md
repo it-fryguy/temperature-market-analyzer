@@ -10,7 +10,7 @@ Open the Robinhood site, start the bookmarklet, and navigate to a temperature ev
 
 ## Analyze
 
-- The scanner checks pairs of distinct buy sides at the specified common quantity. It lists pairs that meet both the minimum worst-case net profit and maximum upfront investment.
+- The scanner checks pairs of distinct buy sides at the specified common quantity. It lists pairs that stay within the maximum upfront investment and meet the minimum net profit in every outcome where either leg wins. Each result shows the loss if neither leg can pay in an outcome.
 - Enter quantities beside any set of available asks to analyze an unequal or multi-leg portfolio. Expand a result to see net profit or loss for each settlement scenario.
 - Fees default to zero. Enter a fixed per-order and/or per-contract fee. Each leg is treated as one order and its modeled fee rounds up to the next cent when necessary. The optional settlement fee applies the same schedule separately to winning legs. Check your actual fee schedule before interpreting the result.
 - Results assume all selected quantities fill at the quoted asks. The feed supplies neither executable quantity nor simultaneous fills. Missing asks are unavailable, including NO asks when only YES is quoted, and vice versa.

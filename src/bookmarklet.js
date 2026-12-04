@@ -1,4 +1,4 @@
-﻿import { UNIT, money, threshold, scenarios, evaluate, scan } from './model.js';
+﻿import { UNIT, money, threshold, scenarios, evaluate, meetsLimits, scan } from './model.js';
 import { Market, route } from './market.js';
 import { observe } from './observe.js';
 
@@ -45,7 +45,7 @@ function install() {
       <p>Ask size and fills are unknown. Results assume every leg fills at its displayed ask. Enter your fee assumptions below.</p>
       <fieldset class="settings"><legend>Scanner and fee settings</legend>
         <label>Quantity per leg<input id="quantity" inputmode="numeric" value="1"></label>
-        <label>Minimum profit ($)<input id="minimum" inputmode="decimal" value="0.01"></label>
+        <label>Minimum profit if any leg wins ($)<input id="minimum" inputmode="decimal" value="0.01"></label>
         <label>Maximum investment ($)<input id="maximum" inputmode="decimal" value="100"></label>
         <label>Fixed fee per order ($)<input id="fixed" inputmode="decimal" value="0"></label>
         <label>Fee per contract ($)<input id="perContract" inputmode="decimal" value="0"></label>
@@ -76,6 +76,9 @@ function install() {
     const details = append(parent, 'details');
     append(details, 'summary', title);
     append(details, 'p', `Upfront ${format(result.investment)} · Worst-case net ${format(result.worst)}`);
+    if (result.minimumWithWinner !== null) {
+      append(details, 'p', `Minimum net if any leg wins: ${format(result.minimumWithWinner)}`);
+    }
     const list = append(details, 'ul');
     for (const outcome of result.results) append(list, 'li', `${outcome.label} · ${format(outcome.profit)}`);
     return details;
@@ -86,12 +89,6 @@ function install() {
     if (!/^\d{1,5}$/.test(value)) return null;
     const parsed = Number(value);
     return parsed >= (allowZero ? 0 : 1) && parsed <= 10000 ? parsed : null;
-  }
-
-  function signedMoney(value) {
-    if (!value.startsWith('-')) return money(value);
-    const parsed = money(value.slice(1));
-    return parsed === null ? null : -parsed;
   }
 
   function render(force = false) {
@@ -149,7 +146,7 @@ function install() {
     }
 
     const settings = {
-      minimum: signedMoney(get('minimum').value.trim()),
+      minimum: money(get('minimum').value.trim()),
       maximum: money(get('maximum').value.trim()),
       fixed: money(get('fixed').value.trim()),
       perContract: money(get('perContract').value.trim()),
@@ -166,7 +163,7 @@ function install() {
     else {
       const result = evaluate(manualLegs, outcomes, settings);
       const title = filtersValid
-        ? result.investment <= settings.maximum && result.worst >= settings.minimum
+        ? meetsLimits(result, settings)
           ? 'Meets profit and investment limits' : 'Outside profit or investment limits'
         : 'Settlement outcomes';
       showResult(manual, result, title).open = openManual;
@@ -180,7 +177,8 @@ function install() {
     if (!matches.length) append(pairs, 'p', 'No pairs meet both limits at the current asks.');
     for (const result of matches) {
       const title = result.legs.map(leg => `${leg.label} ${leg.side.toUpperCase()}`).join(' + ');
-      const details = showResult(pairs, result, `${format(result.worst)} · ${title}`);
+      const downside = result.worst < 0 ? ` · Lose ${format(-result.worst)} if neither wins` : '';
+      const details = showResult(pairs, result, `${title} · At least ${format(result.minimumWithWinner)} if either wins${downside}`);
       details.dataset.pair = JSON.stringify(result.legs.map(leg => [leg.id, leg.side]));
       details.open = openPairs.has(details.dataset.pair);
     }
