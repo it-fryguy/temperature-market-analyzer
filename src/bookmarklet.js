@@ -1,5 +1,5 @@
 ﻿import { UNIT, money, threshold, scenarios, evaluate, meetsLimits, scan } from './model.js';
-import { Market, route } from './market.js';
+import { Market, route, fetchEventLabels } from './market.js';
 import { observe } from './observe.js';
 
 const key = Symbol.for('temperature-market-analyzer.stop');
@@ -13,6 +13,7 @@ if (typeof window[key] === 'function') {
 
 function install() {
   const market = new Market();
+  const fetchPublic = window.fetch.bind(window);
   const host = document.createElement('div');
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
@@ -47,6 +48,7 @@ function install() {
     <section aria-label="Temperature Market Analyzer">
       <header><h2>Temperature Market Analyzer</h2><button id="close" type="button">Close</button></header>
       <p id="status" role="status"></p>
+      <button id="load-labels" type="button" hidden>Load labels</button>
       <p>Ask size and fills are unknown. Results assume every leg fills at its displayed ask. Enter your fee assumptions below.</p>
       <fieldset class="settings"><legend>Scanner and fee settings</legend>
         <label>Quantity per leg<input id="quantity" inputmode="numeric" value="1"></label>
@@ -69,6 +71,8 @@ function install() {
   let lastSnapshot;
   let stopObserving;
   let timer;
+  let labelsRequest;
+  let labelsFailed = false;
 
   function append(parent, tag, value) {
     const element = document.createElement(tag);
@@ -118,8 +122,14 @@ function install() {
       }
       force = true;
     }
-    const status = !route(market.path) ? 'Open a temperature event in Robinhood.'
-      : !contracts ? 'Waiting for event labels. If already on the event, go back and reopen it without reloading.'
+    const slug = route(market.path);
+    const labelsButton = get('load-labels');
+    labelsButton.hidden = !slug || Boolean(contracts);
+    labelsButton.disabled = Boolean(labelsRequest);
+    const missingLabels = labelsRequest ? 'Loading event labels…'
+      : labelsFailed ? 'Could not load event labels. Try again.' : 'Waiting for event labels.';
+    const status = !slug ? 'Open a temperature event in Robinhood.'
+      : !contracts ? missingLabels
       : !latest ? 'Waiting for a complete, fresh quote snapshot.'
       : `Live asks for ${contracts.length} contracts. Prices expire after 5 seconds.`;
     if (get('status').textContent !== status) get('status').textContent = status;
@@ -211,12 +221,44 @@ function install() {
 
   function navigate() {
     if (market.navigate(location.pathname)) {
+      labelsRequest?.abort();
+      labelsRequest = undefined;
+      labelsFailed = false;
       lastContracts = undefined;
       render(true);
     }
   }
 
+  async function loadLabels() {
+    navigate();
+    const slug = route(market.path);
+    if (!slug || market.contracts || labelsRequest) return;
+    const controller = new AbortController();
+    labelsRequest = controller;
+    const request = market.start({ kind: 'event', slug }, performance.now());
+    const timeout = setTimeout(() => controller.abort(), 10_000);
+    render();
+    try {
+      const body = await fetchEventLabels(fetchPublic, slug, controller.signal);
+      navigate();
+      if (labelsRequest === controller && !controller.signal.aborted && !market.contracts) {
+        market.accept(request, body, performance.now());
+      }
+    } catch {
+      // The status below allows a retry if no passive response supplied the labels.
+    } finally {
+      clearTimeout(timeout);
+      if (labelsRequest === controller) {
+        labelsRequest = undefined;
+        labelsFailed = !market.contracts;
+        render();
+      }
+    }
+  }
+
   function close() {
+    labelsRequest?.abort();
+    labelsRequest = undefined;
     stopObserving?.();
     clearInterval(timer);
     host.remove();
@@ -224,6 +266,7 @@ function install() {
   }
 
   get('close').addEventListener('click', close);
+  get('load-labels').addEventListener('click', loadLabels);
   root.addEventListener('input', () => render(true));
   document.documentElement.append(host);
   window[key] = close;

@@ -6,7 +6,7 @@ A local, dependency-free bookmarklet for comparing Buy YES and Buy NO asks in Ro
 
 Open **docs/index.html** in a desktop browser and follow the installation instructions. On mobile, use a copy of the installation page accessible to that browser, or transfer the contents of **docs/bookmarklet.txt** and edit a saved bookmark’s URL. The code starts with `javascript:`.
 
-Open the Robinhood site, start the bookmarklet, and navigate to a temperature event in the same tab. If you started on an already-loaded event and labels remain unavailable, navigate away within the site and reopen it. A hard reload removes the bookmarklet. Click **Close** or run the same bookmark again to tear it down.
+Open the Robinhood site, start the bookmarklet, and navigate to a temperature event in the same tab. If the panel is waiting for labels, click **Load labels** to make a single credential-free request to Robinhood’s public event endpoint. Quotes still come from requests the Robinhood page makes. A hard reload removes the bookmarklet. Click **Close** or run the same bookmark again to tear it down.
 
 ## Analyze
 

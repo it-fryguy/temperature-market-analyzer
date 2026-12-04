@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { money, threshold, scenarios, wins, evaluate, scan } from '../src/model.js';
-import { Market, requestInfo, route } from '../src/market.js';
+import { Market, fetchEventLabels, requestInfo, route } from '../src/market.js';
 import { observe } from '../src/observe.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/market.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''));
@@ -112,6 +112,26 @@ test('interprets compact climate labels only when confirmed by a Fahrenheit desc
   };
   assert.equal(market.accept(market.start(info(eventUrl), 10), { event }, 11), true);
   assert.deepEqual(market.contracts.map(({ label }) => label), ['Lower than 41°F', 'Higher than 42°F', '<43']);
+});
+
+test('manual label loading makes one credential-free request for the event', async () => {
+  const calls = [];
+  const fetch = async (...args) => {
+    calls.push(args);
+    return { ok: true, json: async () => fixture };
+  };
+  const signal = new AbortController().signal;
+  const body = await fetchEventLabels(fetch, 'example', signal);
+  assert.deepEqual(calls, [[eventUrl + '/', {
+    credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal,
+  }]]);
+  const market = new Market();
+  market.navigate('/events/example');
+  assert.equal(market.accept(market.start(info(eventUrl), 10), body, 11), true);
+  assert.equal(market.contracts.length, 3);
+  await assert.rejects(fetchEventLabels(fetch, '../other', signal));
+  assert.equal(calls.length, 1);
+  await assert.rejects(fetchEventLabels(async () => ({ ok: false }), 'example', signal));
 });
 
 test('exact GET filtering and order-form exclusion', () => {

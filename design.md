@@ -2,11 +2,11 @@
 
 ## Scope
 
-A self-contained bookmarklet observes successful quote and event responses the current Robinhood page already requests. It clones matching fetch responses and reads matching XHR responses after completion. It sends zero requests, collects no credentials, stores no data outside the page session, and cannot place orders. Running it again removes the UI and disables its observers.
+A self-contained bookmarklet observes successful quote and event responses the current Robinhood page already requests. It clones matching fetch responses and reads matching XHR responses after completion. The optional Load labels button sends one credential-free GET to Robinhood’s public event endpoint. The bookmarklet collects no credentials, stores no data outside the page session, and cannot place orders. Running it again removes the UI and disables its observers.
 
 ## Market state
 
-Use exact endpoint matching and ignore order-form requests. Keep up to 32 event routes’ worth of observed metadata in memory and match it by the response’s event slugs, or by the request slug when the response provides none. This retains metadata prefetched within the same tab. On navigation restore matching labels and clear quotes and selected legs. If metadata already loaded before installation, show instructions to leave and reopen the event within the same page. Require the requested ID set and returned ID set to match metadata exactly, with one well-formed entry per contract. Null asks are valid and unavailable. Reject stale completions using request start order and expire quotes after five seconds from request start. Incomplete responses never refresh a snapshot.
+Use exact endpoint matching and ignore order-form requests. Keep up to 32 event routes’ worth of observed metadata in memory and match it by the response’s event slugs, or by the request slug when the response provides none. This retains metadata prefetched within the same tab. On navigation restore matching labels and clear quotes and selected legs. If metadata is missing, offer Load labels and cancel any pending label request on navigation or teardown. Require the requested ID set and returned ID set to match metadata exactly, with one well-formed entry per contract. Null asks are valid and unavailable. Reject stale completions using request start order and expire quotes after five seconds from request start. Incomplete responses never refresh a snapshot.
 
 ## Payoff and fees
 

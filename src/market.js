@@ -13,6 +13,14 @@ export function route(path) {
   return match ? decode(match[1]) : '';
 }
 
+export async function fetchEventLabels(fetch, slug, signal) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(slug)) throw new Error('Invalid event slug');
+  const url = `https://api.robinhood.com/prediction-markets/v1/events/${encodeURIComponent(slug)}/`;
+  const response = await fetch(url, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal });
+  if (!response.ok) throw new Error('Event labels unavailable');
+  return response.json();
+}
+
 export function requestInfo(input, base, method = 'GET') {
   if (String(method).toUpperCase() !== 'GET') return null;
   let url;
