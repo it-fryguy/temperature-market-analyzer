@@ -1,0 +1,24 @@
+﻿# Temperature Market Analyzer design
+
+## Scope
+
+A self-contained bookmarklet observes successful quote and event responses the current Robinhood page already requests. It clones matching fetch responses and reads matching XHR responses after completion. It sends zero requests, collects no credentials, stores no data outside the page session, and cannot place orders. Running it again removes the UI and disables its observers.
+
+## Market state
+
+Use exact endpoint matching and ignore order-form requests. Accept an event only when metadata matches the current event route. On navigation clear metadata, quotes, and selected legs. If metadata already loaded before installation, show instructions to leave and reopen the event within the same page. Require the requested ID set and returned ID set to match metadata exactly, with one well-formed entry per contract. Null asks are valid and unavailable. Reject stale completions using request start order and expire quotes after five seconds from request start. Incomplete responses never refresh a snapshot.
+
+## Payoff and fees
+
+Accept strict lower/higher temperature labels on one Fahrenheit scale. Require every label to parse before analysis. Enumerate the open intervals and exact boundary points over the real-valued settlement domain. YES pays one dollar when its condition is true. NO pays one dollar otherwise. This conservative domain includes any integer settlement and makes no assumptions about rounding by the venue.
+
+Use integer microdollars and whole contracts. Apply a configurable fixed per-order fee and per-contract fee, round each leg's fee up to a cent, and optionally apply the same schedule to winning legs at settlement. Compare maximum upfront investment and minimum worst-case profit after modeled fees. A zero-fee default is a scenario assumption. Ask size, executable liquidity, and simultaneous fills are unknown.
+
+Scan distinct equal-quantity side pairs at a user-selected quantity. Evaluate manual portfolios with independent quantities, including more than two legs. Automated multi-leg optimization is deferred until its constraints and results can be validated.
+
+## Acceptance criteria
+
+- Synthetic tests verify threshold equality, NO complements, fee rounding, budget/profit filters, and manual portfolios.
+- Synthetic tests verify exact endpoint filtering, complete snapshots, nulls, ordering, route changes, and expiry.
+- Installation page and generated payload ship together in docs/ for GitHub Pages. No publishing is performed.
+- Desktop sidebar and mobile bottom sheet both expose quote status, scanner, manual quantities, and teardown.

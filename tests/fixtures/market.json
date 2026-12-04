@@ -1,0 +1,12 @@
+﻿{
+  "event": {"eventContracts": {
+    "one": {"id": "a", "displayShortName": "Lower than 46°F"},
+    "two": {"id": "b", "displayShortName": "Higher than 45°F"},
+    "three": {"id": "c", "displayShortName": "Lower than 47°F"}
+  }},
+  "quotes": {"data": [
+    {"data": {"instrument_id": "a", "yes_ask_price": "0.30", "no_ask_price": "0.84"}},
+    {"data": {"instrument_id": "b", "yes_ask_price": "0.40", "no_ask_price": "0.80"}},
+    {"data": {"instrument_id": "c", "yes_ask_price": null, "no_ask_price": "0.02"}}
+  ]}
+}

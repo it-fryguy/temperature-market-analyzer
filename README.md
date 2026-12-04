@@ -1,0 +1,26 @@
+﻿# Temperature Market Analyzer
+
+A local, dependency-free bookmarklet for comparing Buy YES and Buy NO asks in Robinhood daily temperature events.
+
+## Install
+
+Open **docs/index.html** in a desktop browser and follow the installation instructions. On mobile, use a copy of the installation page accessible to that browser, or transfer the contents of **docs/bookmarklet.txt** and edit a saved bookmark’s URL. The code starts with `javascript:`.
+
+Open the Robinhood site, start the bookmarklet, and navigate to a temperature event in the same tab. If you started on an already-loaded event and labels remain unavailable, navigate away within the site and reopen it. A hard reload removes the bookmarklet. Click **Close** or run the same bookmark again to tear it down.
+
+## Analyze
+
+- The scanner checks pairs of distinct buy sides at the specified common quantity. It lists pairs that meet both the minimum worst-case net profit and maximum upfront investment.
+- Enter quantities beside any set of available asks to analyze an unequal or multi-leg portfolio. Expand a result to see net profit or loss for each settlement scenario.
+- Fees default to zero. Enter a fixed per-order and/or per-contract fee. Each leg is treated as one order and its modeled fee rounds up to the next cent when necessary. The optional settlement fee applies the same schedule separately to winning legs. Check your actual fee schedule before interpreting the result.
+- Results assume all selected quantities fill at the quoted asks. The feed supplies neither executable quantity nor simultaneous fills. Missing asks are unavailable, including NO asks when only YES is quoted, and vice versa.
+
+## Limits
+
+The parser supports strict “Lower than X°F” and “Higher than X°F” labels. It checks all open intervals and exact boundaries, with NO as the YES complement. Analysis pauses for unsupported label formats, unknown event metadata, or expired snapshots. Event isolation assumes a Robinhood event URL ending in `/prediction-markets/<slug>` or `/prediction-markets/events/<slug>`, optionally followed by a slash. The implementation is tested against synthetic fixtures using the supplied schema. Automated multi-leg optimization is a later phase.
+
+## Develop and distribute
+
+Requires Node.js 22 or newer. Run `npm test` and `npm run build` from this directory. Source lives in **src/** and fixtures in **tests/fixtures/**. The build generates **docs/index.html** and **docs/bookmarklet.txt** from the same payload.
+
+For GitHub Pages, put this project in a repository and configure Pages to serve **/docs** from the desired branch. The generated page is ready to serve as static files. This workspace includes no remote and has not been published.

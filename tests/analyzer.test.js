@@ -1,0 +1,132 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { money, threshold, scenarios, wins, evaluate, scan } from '../src/model.js';
+import { Market, requestInfo } from '../src/market.js';
+import { observe } from '../src/observe.js';
+
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/market.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''));
+const origin = 'https://api.robinhood.com';
+const quoteUrl = origin + '/marketdata/event/contract/quotes/v1/?ids=a,b,c';
+const eventUrl = origin + '/prediction-markets/v1/events/example';
+const info = url => requestInfo(url, origin);
+const path = '/prediction-markets/events/example';
+const settings = { fixed: 0, perContract: 0, settlement: false, minimum: 1, maximum: 700000 };
+const leg = (label, side, ask, quantity) => ({ ...threshold(label), label, side, ask: money(ask), quantity });
+const lower = leg('Lower than 46°F', 'yes', '0.30', 2);
+const higher = leg('Higher than 45°F', 'yes', '0.40', 1);
+const cover = leg('Lower than 47°F', 'no', '0.02', 3);
+
+test('strict thresholds, exact boundaries, and NO complements', () => {
+  const results = scenarios([lower, higher, cover]);
+  assert.equal(results.length, 7);
+  assert.deepEqual(results.map(result => wins(lower, result)), [true, true, true, false, false, false, false]);
+  assert.deepEqual(results.map(result => wins(higher, result)), [false, false, true, true, true, true, true]);
+  assert.deepEqual(results.map(result => wins(cover, result)), [false, false, false, false, false, true, true]);
+  assert.equal(threshold('46°F or lower'), null);
+  assert.deepEqual(threshold('Higher than -2.5°F'), { lower: false, point: -2.5 });
+});
+
+test('manual three-leg portfolio and cent-rounded fees at entry and settlement', () => {
+  const result = evaluate([lower, higher, cover], scenarios([lower, higher, cover]), {
+    ...settings, fixed: money('0.001'), perContract: money('0.005'), settlement: true,
+  });
+  assert.equal(result.investment, money('1.11'));
+  assert.equal(result.worst, -money('0.12'));
+  assert.equal(result.results.at(-1).profit, money('2.86'));
+});
+
+test('pair scan respects exact limits and excludes a threshold gap', () => {
+  const gap = leg('Higher than 46°F', 'yes', '0.10', 1);
+  const sides = [lower, higher, gap];
+  const outcomes = scenarios(sides);
+  assert.equal(scan(sides, outcomes, { ...settings, minimum: 300000 }, 1).length, 1);
+  assert.equal(scan(sides, outcomes, { ...settings, minimum: 300001 }, 1).length, 0);
+  assert.equal(scan(sides, outcomes, { ...settings, maximum: 699999 }, 1).length, 0);
+});
+
+test('exact GET filtering and order-form exclusion', () => {
+  assert.deepEqual(info(quoteUrl).ids, ['a', 'b', 'c']);
+  assert.equal(info(quoteUrl + '&location=orderform'), null);
+  assert.equal(info(quoteUrl.replace('api.robinhood.com', 'robinhood.com.example')), null);
+  assert.equal(requestInfo(quoteUrl, origin, 'POST'), null);
+  assert.equal(info(eventUrl).slug, 'example');
+});
+
+test('complete snapshots, null asks, ordering, route isolation, and expiry', () => {
+  const market = new Market();
+  market.navigate(path);
+  const early = market.start(info(quoteUrl), 5);
+  assert.equal(market.accept(early, fixture.quotes, 6), false);
+  const labels = market.start(info(eventUrl), 10);
+  assert.equal(market.accept(labels, fixture, 12), true);
+  const old = market.start(info(quoteUrl), 20);
+  const valid = market.start(info(quoteUrl), 30);
+  const partial = market.start(info(quoteUrl.replace('a,b,c', 'a,b')), 35);
+  assert.equal(market.accept(partial, fixture.quotes, 36), false);
+  assert.equal(market.accept(valid, fixture.quotes, 40), true);
+  assert.equal(market.current(40).quotes.get('c').yes, null);
+  assert.equal(market.current(40).quotes.get('c').no, 20000);
+  assert.equal(market.accept(old, fixture.quotes, 41), false);
+  const malformed = market.start(info(quoteUrl), 50);
+  assert.equal(market.accept(malformed, { data: [fixture.quotes.data[0], ...fixture.quotes.data.slice(0, 2)] }, 51), false);
+  assert.equal(market.current(5029).time, 30);
+  assert.equal(market.current(5030), null);
+  const pending = market.start(info(quoteUrl), 5030);
+  market.navigate('/prediction-markets/events/another');
+  market.navigate(path);
+  assert.equal(market.accept(pending, fixture.quotes, 5031), false);
+  assert.equal(market.contracts, null);
+});
+
+test('fetch and XHR pass through, observe once, and restore original methods', async () => {
+  class FakeXHR extends EventTarget {
+    open() { return 'opened'; }
+    send() { this.dispatchEvent(new Event('loadend')); return 'sent'; }
+    status = 200;
+    responseType = 'json';
+    response = fixture.quotes;
+  }
+  const win = new EventTarget();
+  const response = new Response(JSON.stringify(fixture.quotes));
+  const promise = Promise.resolve(response);
+  const fetch = () => promise;
+  const push = () => 'pushed';
+  Object.assign(win, { URL, XMLHttpRequest: FakeXHR, fetch, history: { pushState: push, replaceState: push }, location: { href: origin } });
+  const seen = [];
+  let navigated = 0;
+  let finishFetch;
+  const fetched = new Promise(resolve => { finishFetch = resolve; });
+  const originalSend = FakeXHR.prototype.send;
+  const stop = observe(win, data => data, (request, data) => {
+    seen.push([request, data]);
+    if (seen.length === 2) finishFetch();
+  }, () => navigated++);
+  assert.equal(win.fetch(quoteUrl), promise);
+  assert.equal(win.fetch(quoteUrl + '&location=orderform'), promise);
+  const xhr = new FakeXHR();
+  assert.equal(xhr.open('GET', quoteUrl), 'opened');
+  assert.equal(xhr.send(), 'sent');
+  assert.equal(win.history.pushState({}, '', '/example'), 'pushed');
+  await fetched;
+  assert.deepEqual(await response.json(), fixture.quotes);
+  assert.equal(seen.length, 2);
+  assert.equal(navigated, 1);
+  stop();
+  assert.equal(win.fetch, fetch);
+  assert.equal(FakeXHR.prototype.send, originalSend);
+  assert.equal(win.history.pushState, push);
+});
+
+test('distribution embeds the same self-contained, executable payload', () => {
+  const file = name => readFileSync(new URL(`../docs/${name}`, import.meta.url), 'utf8');
+  const payload = file('bookmarklet.txt').trim();
+  assert.equal(file('index.html').split(payload).length, 3);
+  assert.ok(payload.startsWith('javascript:'));
+  let stopped = false;
+  const window = { [Symbol.for('temperature-market-analyzer.stop')]: () => { stopped = true; } };
+  const result = vm.runInNewContext(decodeURIComponent(payload.slice('javascript:'.length)), { window });
+  assert.equal(result, undefined);
+  assert.equal(stopped, true);
+});

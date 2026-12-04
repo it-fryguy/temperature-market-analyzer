@@ -1,0 +1,63 @@
+﻿export const UNIT = 1_000_000;
+export function money(value) {
+  if (typeof value !== 'string' || !/^\d{1,4}(?:\.\d{1,6})?$/.test(value)) return null;
+  const [whole, fraction = ''] = value.split('.');
+  return Number(whole) * UNIT + Number(fraction.padEnd(6, '0'));
+}
+
+export function threshold(label) {
+  const match = /^(Lower|Higher) than\s+(-?\d+(?:\.\d+)?)\s*°\s*F$/i.exec(label.trim());
+  if (!match || !Number.isFinite(Number(match[2]))) return null;
+  return { lower: match[1].toLowerCase() === 'lower', point: Number(match[2]) };
+}
+
+export function scenarios(contracts) {
+  const points = [...new Set(contracts.map(contract => contract.point))].sort((a, b) => a - b);
+  return [
+    { label: `Below ${points[0]}°F`, low: -Infinity, high: points[0] },
+    ...points.flatMap((point, index) => {
+      const next = points[index + 1] ?? Infinity;
+      return [
+        { label: `Exactly ${point}°F`, low: point, high: point },
+        { label: next === Infinity ? `Above ${point}°F` : `Between ${point} and ${next}°F`, low: point, high: next },
+      ];
+    }),
+  ];
+}
+
+export function wins(leg, scenario) {
+  const exact = scenario.low === scenario.high;
+  const yes = leg.lower
+    ? exact ? scenario.high < leg.point : scenario.high <= leg.point
+    : exact ? scenario.low > leg.point : scenario.low >= leg.point;
+  return leg.side === 'yes' ? yes : !yes;
+}
+
+function fee(quantity, settings) {
+  return Math.ceil((settings.fixed + quantity * settings.perContract) / 10_000) * 10_000;
+}
+
+export function evaluate(legs, outcomes, settings) {
+  const investment = legs.reduce((total, leg) => total + leg.ask * leg.quantity + fee(leg.quantity, settings), 0);
+  const results = outcomes.map(outcome => {
+    const payout = legs.reduce((total, leg) => {
+      if (!wins(leg, outcome)) return total;
+      return total + leg.quantity * UNIT - (settings.settlement ? fee(leg.quantity, settings) : 0);
+    }, 0);
+    return { label: outcome.label, profit: payout - investment };
+  });
+  const worst = results.reduce((lowest, result) => Math.min(lowest, result.profit), Infinity);
+  return { legs, investment, results, worst };
+}
+
+export function scan(sides, outcomes, settings, quantity) {
+  const matches = [];
+  for (let first = 0; first < sides.length; first++) {
+    for (let second = first + 1; second < sides.length; second++) {
+      const legs = [sides[first], sides[second]].map(side => ({ ...side, quantity }));
+      const result = evaluate(legs, outcomes, settings);
+      if (result.investment <= settings.maximum && result.worst >= settings.minimum) matches.push(result);
+    }
+  }
+  return matches.sort((a, b) => b.worst - a.worst || a.investment - b.investment);
+}
