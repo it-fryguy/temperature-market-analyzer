@@ -62,6 +62,17 @@ test('recognizes the public climate event route and ignores the category listing
   assert.equal(market.current(14), null);
 });
 
+test('accepts event labels and quotes on the Robinhood prediction hub event route', () => {
+  const url = new URL('https://robinhood.com/events/daily-low-temperature-in-oklahoma-city-december-4-2026-dec-04-2026?source=prediction_hub_card');
+  const slug = 'daily-low-temperature-in-oklahoma-city-december-4-2026-dec-04-2026';
+  const market = new Market();
+  market.navigate(url.pathname);
+  assert.equal(route(market.path), slug);
+  assert.equal(route('/events/'), '');
+  assert.equal(market.accept(market.start(info(eventUrl.replace('example', slug)), 10), fixture, 11), true);
+  assert.equal(market.accept(market.start(info(quoteUrl), 12), fixture.quotes, 13), true);
+});
+
 test('exact GET filtering and order-form exclusion', () => {
   assert.deepEqual(info(quoteUrl).ids, ['a', 'b', 'c']);
   assert.equal(info(quoteUrl + '&location=orderform'), null);

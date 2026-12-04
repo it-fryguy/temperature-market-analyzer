@@ -17,7 +17,7 @@ Open the Robinhood site, start the bookmarklet, and navigate to a temperature ev
 
 ## Limits
 
-The parser supports strict “Lower than X°F” and “Higher than X°F” labels. It checks all open intervals and exact boundaries, with NO as the YES complement. Analysis pauses for unsupported label formats, unknown event metadata, or expired snapshots. Event isolation assumes a Robinhood event URL ending in `/prediction-markets/<slug>`, `/prediction-markets/events/<slug>`, or `/prediction-markets/climate/events/<slug>`, optionally followed by a slash. The public website can prefix these paths with `/us/en`. The implementation is tested against synthetic fixtures using the supplied schema. Automated multi-leg optimization is a later phase.
+The parser supports strict “Lower than X°F” and “Higher than X°F” labels. It checks all open intervals and exact boundaries, with NO as the YES complement. Analysis pauses for unsupported label formats, unknown event metadata, or expired snapshots. Event isolation assumes a Robinhood event URL ending in `/prediction-markets/<slug>`, `/prediction-markets/events/<slug>`, `/prediction-markets/climate/events/<slug>`, or `/events/<slug>`, optionally followed by a slash. The public website can prefix these paths with `/us/en`. The implementation is tested against synthetic fixtures using the supplied schema. Automated multi-leg optimization is a later phase.
 
 ## Develop and distribute
 
