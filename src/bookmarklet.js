@@ -35,6 +35,11 @@ function install() {
       table { width:100%; border-collapse:collapse; table-layout:fixed; margin:6px 0 }
       th,td { border-bottom:1px solid #d8e3e6; padding:4px; text-align:left; overflow-wrap:anywhere }
       th:first-child { width:45% }
+      #pairs { overflow-x:auto }
+      #pairs table { table-layout:auto; font-size:12px; font-variant-numeric:tabular-nums }
+      #pairs th,#pairs td { padding:4px 3px; white-space:nowrap }
+      #pairs th:first-child { width:auto }
+      #pairs :is(th,td):nth-child(n+5) { text-align:right }
       small { display:block }
       details { margin:8px 0 }
       @media(max-width:650px) { :host { top:auto; bottom:0; right:0; width:100% } section { max-height:65dvh; border-radius:14px 14px 0 0; padding-bottom:max(16px,env(safe-area-inset-bottom)) } }
@@ -136,7 +141,6 @@ function install() {
     const manual = get('manual');
     const pairs = get('pairs');
     const openManual = manual.querySelector('details')?.open ?? true;
-    const openPairs = new Set([...pairs.querySelectorAll('details[open]')].map(item => item.dataset.pair));
     manual.replaceChildren();
     pairs.replaceChildren();
     if (!latest) return;
@@ -174,13 +178,34 @@ function install() {
       return;
     }
     const matches = scan(sides, outcomes, settings, quantity);
-    if (!matches.length) append(pairs, 'p', 'No pairs meet both limits at the current asks.');
+    if (!matches.length) {
+      append(pairs, 'p', 'No pairs meet both limits at the current asks.');
+      return;
+    }
+    const table = append(pairs, 'table');
+    table.setAttribute('aria-label', 'Equal-quantity pairs');
+    const headers = append(append(table, 'thead'), 'tr');
+    for (const [label, description] of [
+      ['°A', 'First temperature threshold'], ['Y/N', 'First position'],
+      ['°B', 'Second temperature threshold'], ['Y/N', 'Second position'],
+      ['$IN', 'Upfront amount'], ['2-W', 'Best-case net'],
+      ['1-W', 'Highest net with exactly one winner'], ['2-L', 'Worst-case net'],
+    ]) {
+      const header = append(headers, 'th', label);
+      header.scope = 'col';
+      header.title = description;
+      header.setAttribute('aria-label', description);
+    }
+    const body = append(table, 'tbody');
     for (const result of matches) {
-      const title = result.legs.map(leg => `${leg.label} ${leg.side.toUpperCase()}`).join(' + ');
-      const downside = result.worst < 0 ? ` · Lose ${format(-result.worst)} if neither wins` : '';
-      const details = showResult(pairs, result, `${title} · At least ${format(result.minimumWithWinner)} if either wins${downside}`);
-      details.dataset.pair = JSON.stringify(result.legs.map(leg => [leg.id, leg.side]));
-      details.open = openPairs.has(details.dataset.pair);
+      const row = append(body, 'tr');
+      for (const leg of result.legs) {
+        append(row, 'td', `${leg.lower ? '<' : '>'}${leg.point}`);
+        append(row, 'td', leg.side === 'yes' ? 'Y' : 'N');
+      }
+      for (const amount of [result.investment, result.best, result.bestWithOneWinner, result.worst]) {
+        append(row, 'td', amount === null ? '—' : format(amount).replace('$', ''));
+      }
     }
   }
 

@@ -46,7 +46,7 @@ export function evaluate(legs, outcomes, settings) {
       total + leg.quantity * UNIT - (settings.settlement ? fee(leg.quantity, settings) : 0), 0);
     const profit = payout - investment;
     if (winners.length) minimumWithWinner = Math.min(minimumWithWinner ?? Infinity, profit);
-    return { label: outcome.label, profit };
+    return { label: outcome.label, profit, winnerCount: winners.length };
   });
   const worst = results.reduce((lowest, result) => Math.min(lowest, result.profit), Infinity);
   return { legs, investment, results, worst, minimumWithWinner };
@@ -63,8 +63,15 @@ export function scan(sides, outcomes, settings, quantity) {
     for (let second = first + 1; second < sides.length; second++) {
       const legs = [sides[first], sides[second]].map(side => ({ ...side, quantity }));
       const result = evaluate(legs, outcomes, settings);
-      if (meetsLimits(result, settings)) matches.push(result);
+      if (!meetsLimits(result, settings)) continue;
+      const best = result.results.reduce((highest, outcome) => Math.max(highest, outcome.profit), -Infinity);
+      const bestWithOneWinner = result.results.reduce((highest, outcome) =>
+        outcome.winnerCount === 1 ? Math.max(highest ?? -Infinity, outcome.profit) : highest, null);
+      matches.push({ ...result, best, bestWithOneWinner });
     }
   }
-  return matches.sort((a, b) => b.minimumWithWinner - a.minimumWithWinner || a.investment - b.investment);
+  return matches.sort((a, b) => b.best - a.best ||
+    (a.bestWithOneWinner ?? Infinity) - (b.bestWithOneWinner ?? Infinity) ||
+    a.worst - b.worst || b.investment - a.investment ||
+    a.legs[0].point - b.legs[0].point || a.legs[1].point - b.legs[1].point);
 }

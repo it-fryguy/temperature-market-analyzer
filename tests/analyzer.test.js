@@ -43,6 +43,8 @@ test('pair scan includes a threshold gap and filters by net when either leg wins
   const limits = { ...settings, minimum: money('8.38'), maximum: money('1.62'), fixed: money('0.01'), perContract: money('0.01') };
   const [match] = scan(sides, outcomes, limits, 10);
   assert.equal(match.minimumWithWinner, money('8.38'));
+  assert.equal(match.best, money('8.38'));
+  assert.equal(match.bestWithOneWinner, money('8.38'));
   assert.equal(match.worst, -money('1.62'));
   assert.equal(scan(sides, outcomes, { ...limits, minimum: money('8.380001') }, 10).length, 0);
   assert.equal(scan(sides, outcomes, { ...limits, maximum: money('1.619999') }, 10).length, 0);
@@ -51,6 +53,22 @@ test('pair scan includes a threshold gap and filters by net when either leg wins
 test('pair scan excludes pairs that need both legs to win to make a profit', () => {
   const sides = [leg('Lower than 47°F', 'yes', '0.60', 1), leg('Lower than 46°F', 'no', '0.50', 1)];
   assert.equal(scan(sides, scenarios(sides), { ...settings, minimum: 0, maximum: money('2') }, 1).length, 0);
+});
+
+test('pair table sorts by best net, one-winner net, worst net, then temperatures', () => {
+  const sides = [
+    leg('Lower than 45°F', 'yes', '0.20', 1),
+    leg('Lower than 46°F', 'yes', '0.20', 1),
+    leg('Lower than 47°F', 'no', '0.20', 1),
+    leg('Lower than 48°F', 'yes', '0.20', 1),
+  ];
+  const matches = scan(sides, scenarios(sides), settings, 1);
+  assert.equal(matches[0].best, money('1.60'));
+  assert.equal(matches[0].bestWithOneWinner, money('0.60'));
+  assert.equal(matches[3].worst, money('0.60'));
+  assert.deepEqual(matches.map(result => result.legs.map(leg => leg.point)), [
+    [45, 46], [45, 48], [46, 48], [47, 48], [45, 47], [46, 47],
+  ]);
 });
 
 test('recognizes the public climate event route and ignores the category listing', () => {
