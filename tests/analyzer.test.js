@@ -73,12 +73,47 @@ test('accepts event labels and quotes on the Robinhood prediction hub event rout
   assert.equal(market.accept(market.start(info(quoteUrl), 12), fixture.quotes, 13), true);
 });
 
+test('interprets compact climate labels only when confirmed by a Fahrenheit description', () => {
+  const market = new Market();
+  market.navigate(path);
+  const event = {
+    name: 'Daily Low Temperature in Oklahoma City December 4 2026',
+    category: 'Climate',
+    eventContracts: {
+      a: { id: 'a', displayShortName: '<41', description: 'Will the lowest temperature in Oklahoma City be below 41 F on December 4, 2026?' },
+      b: { id: 'b', displayShortName: '>42', description: 'Will the lowest temperature be above 42 °F?' },
+      c: { id: 'c', displayShortName: '<43', description: 'Will the lowest temperature be below 43 C?' },
+    },
+  };
+  assert.equal(market.accept(market.start(info(eventUrl), 10), { event }, 11), true);
+  assert.deepEqual(market.contracts.map(({ label }) => label), ['Lower than 41°F', 'Higher than 42°F', '<43']);
+});
+
 test('exact GET filtering and order-form exclusion', () => {
   assert.deepEqual(info(quoteUrl).ids, ['a', 'b', 'c']);
   assert.equal(info(quoteUrl + '&location=orderform'), null);
   assert.equal(info(quoteUrl.replace('api.robinhood.com', 'robinhood.com.example')), null);
   assert.equal(requestInfo(quoteUrl, origin, 'POST'), null);
   assert.equal(info(eventUrl).slug, 'example');
+});
+
+test('retains passively observed event labels across navigation, matching by event slug', () => {
+  const market = new Market();
+  market.navigate('/prediction-markets/climate/');
+  const prefetch = market.start(info(eventUrl.replace('example', 'event-id')), 10);
+  const response = { event: { ...fixture.event, urlSlugs: ['example'] } };
+  assert.equal(market.accept(prefetch, response, 20), false);
+  market.navigate('/events/another');
+  assert.equal(market.contracts, null);
+  market.navigate('/events/example');
+  assert.equal(market.contracts.length, 3);
+  assert.equal(market.accept(market.start(info(quoteUrl), 21), fixture.quotes, 22), true);
+  market.navigate('/events/another');
+  assert.equal(market.contracts, null);
+  assert.equal(market.current(23), null);
+  market.navigate('/events/example');
+  assert.equal(market.contracts.length, 3);
+  assert.equal(market.current(24), null);
 });
 
 test('complete snapshots, null asks, ordering, route isolation, and expiry', () => {
@@ -104,7 +139,7 @@ test('complete snapshots, null asks, ordering, route isolation, and expiry', () 
   market.navigate('/prediction-markets/events/another');
   market.navigate(path);
   assert.equal(market.accept(pending, fixture.quotes, 5031), false);
-  assert.equal(market.contracts, null);
+  assert.equal(market.contracts.length, 3);
 });
 
 test('fetch and XHR pass through, observe once, and restore original methods', async () => {

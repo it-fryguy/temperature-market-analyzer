@@ -28,7 +28,8 @@ export function requestInfo(input, base, method = 'GET') {
 }
 
 function metadata(body) {
-  const map = body?.event?.eventContracts;
+  const event = body?.event;
+  const map = event?.eventContracts;
   if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
   const entries = Object.values(map);
   const ids = new Set();
@@ -37,7 +38,21 @@ function metadata(body) {
         typeof entry.displayShortName !== 'string' || !entry.displayShortName.trim()) return null;
     ids.add(entry.id);
   }
-  return entries.length ? entries.map(({ id, displayShortName }) => ({ id, label: displayShortName })) : null;
+  const dailyTemperature = event.category === 'Climate' &&
+    /^Daily (?:Low|High) Temperature\b/i.test(event.name ?? '');
+  return entries.length ? entries.map(entry => ({
+    id: entry.id,
+    label: dailyTemperature ? temperatureLabel(entry) : entry.displayShortName,
+  })) : null;
+}
+
+function temperatureLabel({ displayShortName, description }) {
+  const short = /^([<>])(-?\d+(?:\.\d+)?)$/.exec(displayShortName);
+  const condition = /\bbe (below|above) (-?\d+(?:\.\d+)?)\s*°?\s*F\b/i.exec(description ?? '');
+  if (!short || !condition || short[2] !== condition[2]) return displayShortName;
+  const lower = short[1] === '<';
+  if (lower !== (condition[1].toLowerCase() === 'below')) return displayShortName;
+  return `${lower ? 'Lower' : 'Higher'} than ${short[2]}°F`;
 }
 
 function snapshot(contracts, body) {
@@ -65,16 +80,15 @@ export class Market {
   path = '';
   contracts = null;
   latest = null;
-  eventOrder = 0;
+  events = new Map();
   quoteOrder = 0;
 
   navigate(path) {
     if (path === this.path) return false;
     this.path = path;
     this.generation++;
-    this.contracts = null;
+    this.contracts = this.events.get(route(path))?.contracts ?? null;
     this.latest = null;
-    this.eventOrder = 0;
     this.quoteOrder = 0;
     return true;
   }
@@ -84,17 +98,27 @@ export class Market {
   }
 
   accept(request, body, now) {
-    if (request.generation !== this.generation || now - request.now >= FRESH_MS || !route(this.path)) return false;
     if (request.kind === 'event') {
-      if (request.slug !== route(this.path) || request.order <= this.eventOrder) return false;
-      this.eventOrder = request.order;
       const contracts = metadata(body);
-      if (JSON.stringify(this.contracts) === JSON.stringify(contracts)) return false;
-      this.contracts = contracts;
-      this.latest = null;
-      this.quoteOrder = request.order;
-      return true;
+      const aliases = body?.event?.urlSlugs;
+      const slugs = Array.isArray(aliases) && aliases.length ? aliases : [request.slug];
+      const active = route(this.path);
+      let changed = false;
+      for (const slug of slugs) {
+        if (typeof slug !== 'string' || !slug || request.order <= (this.events.get(slug)?.order ?? 0)) continue;
+        this.events.delete(slug);
+        this.events.set(slug, { contracts, order: request.order });
+        if (slug === active && JSON.stringify(this.contracts) !== JSON.stringify(contracts)) {
+          this.contracts = contracts;
+          this.latest = null;
+          this.quoteOrder = request.order;
+          changed = true;
+        }
+      }
+      while (this.events.size > 32) this.events.delete(this.events.keys().next().value);
+      return changed;
     }
+    if (request.generation !== this.generation || now - request.now >= FRESH_MS || !route(this.path)) return false;
     if (!this.contracts || request.order <= this.quoteOrder) return false;
     const expected = new Set(this.contracts.map(contract => contract.id));
     if (request.ids.length !== expected.size || new Set(request.ids).size !== expected.size ||

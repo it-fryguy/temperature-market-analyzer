@@ -6,7 +6,7 @@ A self-contained bookmarklet observes successful quote and event responses the c
 
 ## Market state
 
-Use exact endpoint matching and ignore order-form requests. Accept an event only when metadata matches the current event route. On navigation clear metadata, quotes, and selected legs. If metadata already loaded before installation, show instructions to leave and reopen the event within the same page. Require the requested ID set and returned ID set to match metadata exactly, with one well-formed entry per contract. Null asks are valid and unavailable. Reject stale completions using request start order and expire quotes after five seconds from request start. Incomplete responses never refresh a snapshot.
+Use exact endpoint matching and ignore order-form requests. Keep up to 32 event routes’ worth of observed metadata in memory and match it by the response’s event slugs, or by the request slug when the response provides none. This retains metadata prefetched within the same tab. On navigation restore matching labels and clear quotes and selected legs. If metadata already loaded before installation, show instructions to leave and reopen the event within the same page. Require the requested ID set and returned ID set to match metadata exactly, with one well-formed entry per contract. Null asks are valid and unavailable. Reject stale completions using request start order and expire quotes after five seconds from request start. Incomplete responses never refresh a snapshot.
 
 ## Payoff and fees
 
