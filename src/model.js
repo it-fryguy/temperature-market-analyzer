@@ -84,10 +84,11 @@ export function scan(sides, outcomes, settings, quantity, requiredTemperature = 
       const best = result.results.reduce((highest, outcome) => Math.max(highest, outcome.profit), -Infinity);
       const bestWithOneWinner = result.results.reduce((highest, outcome) =>
         outcome.winnerCount === 1 ? Math.max(highest ?? -Infinity, outcome.profit) : highest, null);
-      matches.push({ ...result, best, bestWithOneWinner });
+      const netWithNoWinners = result.results.find(outcome => outcome.winnerCount === 0)?.profit ?? null;
+      matches.push({ ...result, best, bestWithOneWinner, netWithNoWinners });
     }
   }
-  return matches.sort((a, b) => Math.min(0, b.worst) - Math.min(0, a.worst) ||
+  return matches.sort((a, b) => (b.netWithNoWinners ?? 0) - (a.netWithNoWinners ?? 0) ||
     (b.bestWithOneWinner ?? -Infinity) - (a.bestWithOneWinner ?? -Infinity) ||
     a.investment - b.investment || a.best - b.best ||
     a.legs[0].point - b.legs[0].point || a.legs[1].point - b.legs[1].point);

@@ -246,7 +246,7 @@ function install() {
       ['°A', 'First temperature threshold'], ['Y/N', 'First position'],
       ['°B', 'Second temperature threshold'], ['Y/N', 'Second position'],
       ['$IN', 'Upfront amount'], ['2-W', 'Best-case net'],
-      ['1-W', 'Highest net with exactly one winner'], ['2-L', 'Worst-case net'],
+      ['1-W', 'Highest net with exactly one winner'], ['2-L', 'Net if both legs lose'],
     ];
     if (comparisonIndex !== -1) columns.push([`${comparisonTemperature}°F`, `Net if settlement is ${comparisonTemperature}°F`]);
     for (const [label, description] of columns) {
@@ -266,7 +266,7 @@ function install() {
         append(row, 'td', leg.side === 'yes' ? 'Y' : 'N');
       }
       const amounts = [[result.investment], [result.best, topBest.has(result.best)],
-        [result.bestWithOneWinner], [result.worst]];
+        [result.bestWithOneWinner], [result.netWithNoWinners]];
       for (const [amount, bold] of amounts) {
         const cell = append(row, 'td');
         const content = bold ? append(cell, 'strong') : cell;

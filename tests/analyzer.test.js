@@ -45,6 +45,7 @@ test('pair scan includes a threshold gap and filters by net when either leg wins
   assert.equal(match.minimumWithWinner, money('8.38'));
   assert.equal(match.best, money('8.38'));
   assert.equal(match.bestWithOneWinner, money('8.38'));
+  assert.equal(match.netWithNoWinners, -money('1.62'));
   assert.equal(match.worst, -money('1.62'));
   assert.equal(scan(sides, outcomes, { ...limits, minimum: money('8.380001') }, 10).length, 0);
   assert.equal(scan(sides, outcomes, { ...limits, maximum: money('1.619999') }, 10).length, 0);
@@ -83,6 +84,7 @@ test('observed extrema retain the exact temperature and exclude impossible winni
   assert.deepEqual(lowPair.legs.map(leg => leg.side), ['yes', 'yes']);
   assert.equal(lowPair.results.at(-1).profit, money('1.60'));
   assert.equal(lowPair.bestWithOneWinner, null);
+  assert.equal(lowPair.netWithNoWinners, null);
   const high = scenarios(sides, 46, 'high');
   assert.deepEqual(high[0], { label: 'Exactly 46°F', low: 46, high: 46 });
   const [highPair] = scan(sides, high, settings, 1);
