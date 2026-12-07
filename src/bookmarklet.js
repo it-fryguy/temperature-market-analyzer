@@ -1,4 +1,4 @@
-﻿import { UNIT, money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, evaluate, meetsLimits, scan } from './model.js';
+﻿import { UNIT, money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, evaluate, meetsLimits, scan, suggestStrategies } from './model.js';
 import { Market, route, fetchEventLabels } from './market.js';
 import { observe } from './observe.js';
 
@@ -72,6 +72,7 @@ function install() {
       </details>
       <h3>Manual portfolio</h3><div id="manual"></div>
       <h3>Equal-quantity pairs</h3><div id="pairs"></div>
+      <h3>Suggested strategy</h3><div id="strategies"></div>
     </section>`;
   const get = id => root.getElementById(id);
   const rows = [];
@@ -176,9 +177,11 @@ function install() {
 
     const manual = get('manual');
     const pairs = get('pairs');
+    const strategies = get('strategies');
     const openManual = manual.querySelector('details')?.open ?? true;
     manual.replaceChildren();
     pairs.replaceChildren();
+    strategies.replaceChildren();
     if (!latest) return;
     if (rows.some(row => row.point === undefined)) {
       append(manual, 'p', 'This event includes labels outside the supported strict Fahrenheit threshold format.');
@@ -232,6 +235,28 @@ function install() {
     if (!filtersValid || quantity === null) {
       append(pairs, 'p', 'Enter valid dollar limits and a quantity from 1 to 10,000.');
       return;
+    }
+    const strategyTemperature = observedMode ? projected : temperature;
+    if (strategyTemperature === null) {
+      append(strategies, 'p', 'Enter a forecast to compare strategies within 1°F of the projected settlement.');
+    } else {
+      const center = roundSettlementTemperature(strategyTemperature);
+      const band = [center - 1, center, center + 1].filter(point => !observed ||
+        (dailyExtreme === 'low' ? point <= bound : point >= bound));
+      const suggestions = suggestStrategies(sides, band, settings, quantity);
+      append(strategies, 'p', `Settlement band: ${band.map(point => `${point}°F`).join(', ')}. Ranked by highest possible net, then highest minimum net.`);
+      if (!suggestions.length) append(strategies, 'p', 'No strategies meet your profit and investment limits throughout this band.');
+      else {
+        const list = append(strategies, 'ol');
+        for (const suggestion of suggestions) {
+          const item = append(list, 'li');
+          const describe = legs => legs.map(leg => `${leg.side.toUpperCase()} ${leg.lower ? '<' : '>'}${leg.point}°F`).join(' + ');
+          append(item, 'strong', `${describe(suggestion.base)} · ${quantity} per leg`);
+          if (suggestion.hedge) append(item, 'small', `Hedge: ${describe(suggestion.hedge)} · ${suggestion.hedgeQuantity} per leg`);
+          append(item, 'small', `Upfront ${format(suggestion.investment)} · Best net ${format(suggestion.best)} · Minimum net ${format(suggestion.worst)}`);
+          append(item, 'small', band.map((point, index) => `${point}°F: ${format(suggestion.profits[index])}`).join(' · '));
+        }
+      }
     }
     const matches = scan(sides, outcomes, settings, quantity, projected);
     if (!matches.length) {

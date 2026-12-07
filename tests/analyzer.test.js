@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, wins, evaluate, scan } from '../src/model.js';
+import { money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, wins, evaluate, scan, suggestStrategies } from '../src/model.js';
 import { Market, fetchEventLabels, requestInfo, route } from '../src/market.js';
 import { observe } from '../src/observe.js';
 
@@ -110,6 +110,34 @@ test('rest-of-day forecast keeps only pairs with two projected winners', () => {
   assert.equal(projectedSettlement(30.2, 27.5, 'low'), 28);
   assert.equal(projectedSettlement(30.2, 34.5, 'high'), 35);
   assert.equal(projectedSettlement(-2.5, -4, 'high'), -3);
+});
+
+test('suggested strategies size the hedge to the smallest quantity profitable throughout the forecast band', () => {
+  const sides = [
+    leg('Higher than 47°F', 'yes', '0.71', 10),
+    leg('Higher than 48°F', 'yes', '0.71', 10),
+    leg('Higher than 43°F', 'yes', '0.97', 10),
+    leg('Higher than 46°F', 'yes', '0.97', 10),
+  ];
+  const limits = { ...settings, fixed: money('0.01'), perContract: money('0.01'),
+    minimum: money('0.01'), maximum: money('2000') };
+  const band = [47, 48, 49];
+  const results = suggestStrategies(sides, band, limits, 10);
+  const [hedged, unhedged] = results;
+  assert.deepEqual(hedged.base, sides.slice(0, 2));
+  assert.deepEqual(hedged.hedge, sides.slice(2));
+  assert.equal(hedged.hedgeQuantity, 362);
+  assert.equal(hedged.investment, money('723.96'));
+  assert.deepEqual(hedged.profits, ['0.04', '10.04', '20.04'].map(money));
+  assert.equal(unhedged.hedge, undefined);
+  const outcomes = band.map(point => ({ low: point, high: point }));
+  const previousSize = [...hedged.base, ...hedged.hedge.map(leg => ({ ...leg, quantity: 361 }))];
+  assert.ok(evaluate(previousSize, outcomes, limits).worst < limits.minimum);
+  assert.equal(suggestStrategies(sides, band, { ...limits, maximum: money('723.95') }, 10)[0].hedge, undefined);
+
+  const moreSides = [...sides, leg('Higher than 44°F', 'yes', '0.10', 10),
+    leg('Higher than 45°F', 'yes', '0.20', 10)];
+  assert.equal(suggestStrategies(moreSides, band, limits, 10).length, 3);
 });
 
 test('recognizes the public climate event route and ignores the category listing', () => {

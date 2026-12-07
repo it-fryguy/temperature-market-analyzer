@@ -93,3 +93,71 @@ export function scan(sides, outcomes, settings, quantity, requiredTemperature = 
     a.investment - b.investment || a.best - b.best ||
     a.legs[0].point - b.legs[0].point || a.legs[1].point - b.legs[1].point);
 }
+
+function sizeHedge(base, hedge, settings, minimum) {
+  const budget = settings.maximum - base.investment;
+  const costPerContract = hedge.ask + 2 * settings.perContract;
+  if (budget < 2 * settings.fixed) return null;
+  let first = 1;
+  let last = costPerContract > 0 ? Math.min(10_000, Math.floor((budget - 2 * settings.fixed) / costPerContract)) : 10_000;
+  // Unrounded fees give necessary bounds. Check actual cent-rounded fees inside them.
+  for (const [index, winners] of hedge.winners.entries()) {
+    const orders = 2 + (settings.settlement ? winners : 0);
+    const slope = winners * UNIT - hedge.ask - orders * settings.perContract;
+    const needed = minimum - base.results[index].profit + orders * settings.fixed;
+    if (slope > 0) first = Math.max(first, Math.ceil(needed / slope));
+    else if (slope < 0) last = Math.min(last, Math.floor(needed / slope));
+    else if (needed > 0) return null;
+  }
+  for (let quantity = first; quantity <= last; quantity++) {
+    const orderFee = fee(quantity, settings);
+    const investment = quantity * hedge.ask + 2 * orderFee;
+    if (investment > budget) break;
+    const profits = hedge.winners.map((winners, index) => base.results[index].profit +
+      winners * (quantity * UNIT - (settings.settlement ? orderFee : 0)) - investment);
+    if (profits.every(profit => profit >= minimum)) return { quantity, investment, profits };
+  }
+  return null;
+}
+
+export function suggestStrategies(sides, temperatures, settings, quantity) {
+  if (!temperatures.length) return [];
+  const outcomes = temperatures.map(point => ({ low: point, high: point }));
+  const pairs = [];
+  for (let first = 0; first < sides.length; first++) {
+    for (let second = first + 1; second < sides.length; second++) {
+      const legs = [sides[first], sides[second]];
+      pairs.push({ first, second, legs, ask: legs[0].ask + legs[1].ask,
+        winners: outcomes.map(outcome => legs.filter(leg => wins(leg, outcome)).length) });
+    }
+  }
+  const minimum = Math.max(1, settings.minimum);
+  const top = [];
+  function rank(pair, base, hedge = null, sizing = null) {
+    const profits = sizing?.profits ?? base.results.map(result => result.profit);
+    const investment = base.investment + (sizing?.investment ?? 0);
+    const positions = [pair.first, pair.second].map(index => `${index}:${quantity}`);
+    if (hedge) positions.push(...[hedge.first, hedge.second].map(index => `${index}:${sizing.quantity}`));
+    const key = positions.sort().join(',');
+    if (top.some(result => result.key === key)) return;
+    top.push({ key, base: pair.legs, hedge: hedge?.legs, hedgeQuantity: sizing?.quantity, investment, profits,
+      best: Math.max(...profits), worst: Math.min(...profits) });
+    top.sort((a, b) => b.best - a.best || b.worst - a.worst || a.investment - b.investment);
+    if (top.length > 3) top.pop();
+  }
+  for (const pair of pairs) {
+    const base = evaluate(pair.legs.map(leg => ({ ...leg, quantity })), outcomes, settings);
+    if (base.investment > settings.maximum) continue;
+    if (base.worst >= minimum) {
+      rank(pair, base);
+      continue;
+    }
+    for (const hedge of pairs) {
+      if (hedge.first === pair.first || hedge.first === pair.second ||
+          hedge.second === pair.first || hedge.second === pair.second) continue;
+      const sizing = sizeHedge(base, hedge, settings, minimum);
+      if (sizing) rank(pair, base, hedge, sizing);
+    }
+  }
+  return top;
+}
