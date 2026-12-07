@@ -1,4 +1,4 @@
-﻿import { UNIT, money, threshold, scenarios, evaluate, meetsLimits, scan } from './model.js';
+﻿import { UNIT, money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, evaluate, meetsLimits, scan } from './model.js';
 import { Market, route, fetchEventLabels } from './market.js';
 import { observe } from './observe.js';
 
@@ -29,6 +29,7 @@ function install() {
       fieldset { border:1px solid #aabdc6; border-radius:8px; padding:8px; margin:10px 0 }
       .settings { display:grid; grid-template-columns:1fr 1fr; gap:8px }
       label { display:block }
+      [hidden] { display:none }
       input:not([type=checkbox]), select { font:inherit; width:100%; min-width:0; padding:5px; border:1px solid #8ca1aa; border-radius:5px; background:white; color:inherit }
       button, summary { cursor:pointer }
       button { font:inherit; padding:6px 10px; color:white; background:#154d5c; border:0; border-radius:6px }
@@ -61,6 +62,7 @@ function install() {
       <fieldset class="settings"><legend>Temperature comparison</legend>
         <label>Temperature (°F)<input id="temperature" inputmode="decimal" placeholder="Optional"></label>
         <label>Use as<select id="temperature-mode"><option value="forecast">Forecast</option><option value="observed">Observed high or low</option></select></label>
+        <label id="remaining-forecast-field" hidden><span id="remaining-forecast-label">Rest-of-day forecast (°F)</span><input id="remaining-forecast" inputmode="decimal" placeholder="Optional"></label>
         <small id="temperature-note" style="grid-column:1/-1" role="status"></small>
       </fieldset>
       <details open><summary>Quotes and manual quantities</summary>
@@ -105,6 +107,13 @@ function install() {
     return parsed >= (allowZero ? 0 : 1) && parsed <= 10000 ? parsed : null;
   }
 
+  function readTemperature(id) {
+    const value = get(id).value.trim();
+    if (!value) return null;
+    const temperature = Number(value);
+    return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) && Number.isFinite(temperature) ? temperature : NaN;
+  }
+
   function render(force = false) {
     const contracts = market.contracts;
     const latest = market.current(performance.now());
@@ -128,6 +137,12 @@ function install() {
       force = true;
     }
     const slug = route(market.path);
+    const observedMode = get('temperature-mode').value === 'observed';
+    const dailyExtreme = /^daily-(low|high)-temperature(?:-|$)/i.exec(slug)?.[1]?.toLowerCase();
+    get('remaining-forecast-field').hidden = !observedMode || !dailyExtreme;
+    const forecastLabel = get('remaining-forecast-label');
+    const forecastText = `Rest-of-day forecast ${dailyExtreme ?? ''} (°F)`;
+    if (forecastLabel.textContent !== forecastText) forecastLabel.textContent = forecastText;
     const labelsButton = get('load-labels');
     labelsButton.hidden = !slug || Boolean(contracts);
     labelsButton.disabled = Boolean(labelsRequest);
@@ -175,21 +190,27 @@ function install() {
       append(manual, 'p', 'Enter valid nonnegative dollar amounts for both fees.');
       return;
     }
-    const entry = get('temperature').value.trim();
-    const temperature = entry === '' ? null : Number(entry);
-    const observed = get('temperature-mode').value === 'observed' && temperature !== null;
-    const dailyExtreme = /^daily-(low|high)-temperature(?:-|$)/i.exec(slug)?.[1]?.toLowerCase();
-    const invalidTemperature = entry !== '' && (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(entry) || !Number.isFinite(temperature));
+    const temperature = readTemperature('temperature');
+    const observed = observedMode && temperature !== null;
+    const remainingForecast = observedMode && dailyExtreme ? readTemperature('remaining-forecast') : null;
+    const invalidTemperature = Number.isNaN(temperature) || Number.isNaN(remainingForecast);
+    const awaitingObservation = remainingForecast !== null && temperature === null;
+    const hasProjection = observed && dailyExtreme && remainingForecast !== null && !invalidTemperature;
+    const projected = hasProjection ? projectedSettlement(temperature, remainingForecast, dailyExtreme) : null;
+    const bound = hasProjection ? roundSettlementTemperature(temperature) : temperature;
+    const comparisonTemperature = projected ?? temperature;
     const temperatureNote = get('temperature-note');
     const comparisonNote = invalidTemperature ? 'Enter a valid temperature in °F.'
       : observed && !dailyExtreme ? 'Observed mode requires a daily high or low event.'
+      : awaitingObservation ? `Enter the observed ${dailyExtreme} to use the rest-of-day forecast.`
+      : hasProjection ? `Projected settlement: ${projected}°F. Both legs must win there. Risk columns use the observed ${dailyExtreme} of ${bound}°F.`
       : observed ? `Use the running ${dailyExtreme} on the settlement scale. Showing outcomes at or ${dailyExtreme === 'low' ? 'below' : 'above'} ${temperature}°F.`
       : '';
     if (temperatureNote.textContent !== comparisonNote) temperatureNote.textContent = comparisonNote;
-    if (invalidTemperature || (observed && !dailyExtreme)) return;
-    const outcomes = observed ? scenarios(rows, temperature, dailyExtreme) : scenarios(rows);
-    const comparisonIndex = temperature === null ? -1 : outcomes.findIndex(({ low, high }) =>
-      low === high ? low === temperature : low < temperature && temperature < high);
+    if (invalidTemperature || awaitingObservation || (observed && !dailyExtreme)) return;
+    const outcomes = observed ? scenarios(rows, bound, dailyExtreme) : scenarios(rows);
+    const comparisonIndex = comparisonTemperature === null ? -1 : outcomes.findIndex(({ low, high }) =>
+      low === high ? low === comparisonTemperature : low < comparisonTemperature && comparisonTemperature < high);
     const filtersValid = settings.minimum !== null && settings.maximum !== null;
     if (invalidManual) append(manual, 'p', 'Use whole quantities from 0 to 10,000 and select only sides with a current ask.');
     else if (!manualLegs.length) append(manual, 'p', 'Enter a quantity beside each side you want to buy.');
@@ -206,9 +227,10 @@ function install() {
       append(pairs, 'p', 'Enter valid dollar limits and a quantity from 1 to 10,000.');
       return;
     }
-    const matches = scan(sides, outcomes, settings, quantity);
+    const matches = scan(sides, outcomes, settings, quantity, projected);
     if (!matches.length) {
-      append(pairs, 'p', observed ? 'No eligible pairs meet both limits at the current asks.' : 'No pairs meet both limits at the current asks.');
+      append(pairs, 'p', hasProjection ? `No pairs win on both legs at ${projected}°F and meet your limits.`
+        : 'No pairs meet both limits at the current asks.');
       return;
     }
     const table = append(pairs, 'table');
@@ -220,7 +242,7 @@ function install() {
       ['$IN', 'Upfront amount'], ['2-W', 'Best-case net'],
       ['1-W', 'Highest net with exactly one winner'], ['2-L', 'Worst-case net'],
     ];
-    if (comparisonIndex !== -1) columns.push([`${temperature}°F`, `Net if settlement is ${temperature}°F`]);
+    if (comparisonIndex !== -1) columns.push([`${comparisonTemperature}°F`, `Net if settlement is ${comparisonTemperature}°F`]);
     for (const [label, description] of columns) {
       const header = append(headers, 'th', label);
       header.scope = 'col';
@@ -248,6 +270,7 @@ function install() {
       labelsRequest = undefined;
       labelsFailed = false;
       get('temperature').value = '';
+      get('remaining-forecast').value = '';
       get('temperature-note').textContent = '';
       lastContracts = undefined;
       render(true);

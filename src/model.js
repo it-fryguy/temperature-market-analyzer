@@ -38,6 +38,15 @@ export function wins(leg, scenario) {
   return leg.side === 'yes' ? yes : !yes;
 }
 
+export function roundSettlementTemperature(value) {
+  return Math.sign(value) * Math.round(Math.abs(value)) || 0;
+}
+
+export function projectedSettlement(observed, forecast, extreme) {
+  const temperature = extreme === 'low' ? Math.min(observed, forecast) : Math.max(observed, forecast);
+  return roundSettlementTemperature(temperature);
+}
+
 function fee(quantity, settings) {
   return Math.ceil((settings.fixed + quantity * settings.perContract) / 10_000) * 10_000;
 }
@@ -62,8 +71,10 @@ export function meetsLimits(result, settings) {
     result.minimumWithWinner >= settings.minimum;
 }
 
-export function scan(sides, outcomes, settings, quantity) {
-  const eligible = sides.filter(side => outcomes.some(outcome => wins(side, outcome)));
+export function scan(sides, outcomes, settings, quantity, requiredTemperature = null) {
+  const projected = { low: requiredTemperature, high: requiredTemperature };
+  const eligible = sides.filter(side => requiredTemperature === null
+    ? outcomes.some(outcome => wins(side, outcome)) : wins(side, projected));
   const matches = [];
   for (let first = 0; first < eligible.length; first++) {
     for (let second = first + 1; second < eligible.length; second++) {

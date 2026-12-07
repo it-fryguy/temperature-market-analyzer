@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { money, threshold, scenarios, wins, evaluate, scan } from '../src/model.js';
+import { money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, wins, evaluate, scan } from '../src/model.js';
 import { Market, fetchEventLabels, requestInfo, route } from '../src/market.js';
 import { observe } from '../src/observe.js';
 
@@ -89,6 +89,25 @@ test('observed extrema retain the exact temperature and exclude impossible winni
   assert.deepEqual(highPair.legs.map(leg => leg.side), ['no', 'yes']);
   assert.equal(highPair.results[0].profit, money('1.60'));
   assert.equal(highPair.worst, money('0.60'));
+});
+
+test('rest-of-day forecast keeps only pairs with two projected winners', () => {
+  const sides = [
+    leg('Lower than 30°F', 'yes', '0.10', 1),
+    leg('Lower than 30°F', 'no', '0.10', 1),
+    leg('Lower than 31°F', 'yes', '0.20', 1),
+  ];
+  const projected = projectedSettlement(30.2, 34, 'low');
+  assert.equal(projected, 30);
+  const outcomes = scenarios(sides, roundSettlementTemperature(30.2), 'low');
+  const [pair, ...others] = scan(sides, outcomes, settings, 1, projected);
+  assert.equal(others.length, 0);
+  assert.deepEqual(pair.legs.map(leg => leg.side), ['no', 'yes']);
+  assert.equal(pair.results.at(-1).winnerCount, 2);
+  assert.equal(pair.worst, money('0.70'));
+  assert.equal(projectedSettlement(30.2, 27.5, 'low'), 28);
+  assert.equal(projectedSettlement(30.2, 34.5, 'high'), 35);
+  assert.equal(projectedSettlement(-2.5, -4, 'high'), -3);
 });
 
 test('recognizes the public climate event route and ignores the category listing', () => {
