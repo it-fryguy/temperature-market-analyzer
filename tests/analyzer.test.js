@@ -153,6 +153,26 @@ test('interprets compact climate labels only when confirmed by a Fahrenheit desc
   assert.deepEqual(market.contracts.map(({ label }) => label), ['Lower than 41°F', 'Higher than 42°F', '<43']);
 });
 
+test('daily high labels using exceed remain strict at the threshold', () => {
+  const market = new Market();
+  market.navigate(path);
+  const event = {
+    name: 'Daily High Temperature in Oklahoma City December 7 2026',
+    category: 'Climate',
+    eventContracts: {
+      a: { id: 'a', displayShortName: '>42', description: 'Will the highest temperature in Oklahoma City exceed 42 F on December 7, 2026?' },
+      b: { id: 'b', displayShortName: '<43', description: 'Will the highest temperature in Oklahoma City exceed 43 F on December 7, 2026?' },
+    },
+  };
+  assert.equal(market.accept(market.start(info(eventUrl), 10), { event }, 11), true);
+  const [high, mismatch] = market.contracts;
+  const yes = { ...threshold(high.label), side: 'yes' };
+  assert.equal(high.label, 'Higher than 42°F');
+  assert.equal(wins(yes, { low: 42, high: 42 }), false);
+  assert.equal(wins(yes, { low: 43, high: 43 }), true);
+  assert.equal(threshold(mismatch.label), null);
+});
+
 test('manual label loading makes one credential-free request for the event', async () => {
   const calls = [];
   const fetch = async (...args) => {

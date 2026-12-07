@@ -56,10 +56,10 @@ function metadata(body) {
 
 function temperatureLabel({ displayShortName, description }) {
   const short = /^([<>])(-?\d+(?:\.\d+)?)$/.exec(displayShortName);
-  const condition = /\bbe (below|above) (-?\d+(?:\.\d+)?)\s*°?\s*F\b/i.exec(description ?? '');
+  const condition = /\b(be below|be above|exceed)\s+(-?\d+(?:\.\d+)?)\s*°?\s*F\b/i.exec(description ?? '');
   if (!short || !condition || short[2] !== condition[2]) return displayShortName;
   const lower = short[1] === '<';
-  if (lower !== (condition[1].toLowerCase() === 'below')) return displayShortName;
+  if (lower !== (condition[1].toLowerCase() === 'be below')) return displayShortName;
   return `${lower ? 'Lower' : 'Higher'} than ${short[2]}°F`;
 }
 
