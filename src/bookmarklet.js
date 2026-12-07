@@ -42,6 +42,8 @@ function install() {
       #pairs th,#pairs td { padding:4px 3px; white-space:nowrap }
       #pairs th:first-child { width:auto }
       #pairs :is(th,td):nth-child(n+5) { text-align:right }
+      #pairs .gain { color:#14653e }
+      #pairs .loss { color:#a5252c }
       small { display:block }
       details { margin:8px 0 }
       @media(max-width:650px) { :host { top:auto; bottom:0; right:0; width:100% } section { max-height:65dvh; border-radius:14px 14px 0 0; padding-bottom:max(16px,env(safe-area-inset-bottom)) } }
@@ -112,6 +114,10 @@ function install() {
     if (!value) return null;
     const temperature = Number(value);
     return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) && Number.isFinite(temperature) ? temperature : NaN;
+  }
+
+  function topTwo(values) {
+    return new Set([...new Set(values)].sort((a, b) => b - a).slice(0, 2));
   }
 
   function render(force = false) {
@@ -250,16 +256,29 @@ function install() {
       header.setAttribute('aria-label', description);
     }
     const body = append(table, 'tbody');
+    const topBest = topTwo(matches.map(result => result.best));
+    const topComparison = comparisonIndex === -1 ? new Set() :
+      topTwo(matches.map(result => result.results[comparisonIndex].profit));
     for (const result of matches) {
       const row = append(body, 'tr');
       for (const leg of result.legs) {
         append(row, 'td', `${leg.lower ? '<' : '>'}${leg.point}`);
         append(row, 'td', leg.side === 'yes' ? 'Y' : 'N');
       }
-      const amounts = [result.investment, result.best, result.bestWithOneWinner, result.worst];
-      if (comparisonIndex !== -1) amounts.push(result.results[comparisonIndex].profit);
-      for (const amount of amounts) {
-        append(row, 'td', amount === null ? '—' : format(amount).replace('$', ''));
+      const amounts = [[result.investment], [result.best, topBest.has(result.best)],
+        [result.bestWithOneWinner], [result.worst]];
+      for (const [amount, bold] of amounts) {
+        const cell = append(row, 'td');
+        const content = bold ? append(cell, 'strong') : cell;
+        content.textContent = amount === null ? '—' : format(amount).replace('$', '');
+      }
+      if (comparisonIndex !== -1) {
+        const net = result.results[comparisonIndex].profit;
+        const cell = append(row, 'td');
+        cell.classList.toggle('gain', net > 0);
+        cell.classList.toggle('loss', net < 0);
+        const content = topComparison.has(net) ? append(cell, 'strong') : cell;
+        content.textContent = format(net).replace('$', '');
       }
     }
   }
