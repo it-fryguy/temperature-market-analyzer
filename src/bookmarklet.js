@@ -243,7 +243,7 @@ function install() {
       const center = roundSettlementTemperature(strategyTemperature);
       const band = [center - 1, center, center + 1].filter(point => !observed ||
         (dailyExtreme === 'low' ? point <= bound : point >= bound));
-      const suggestions = suggestStrategies(sides, band, settings, quantity);
+      const suggestions = suggestStrategies(sides, band, settings, quantity, observed ? outcomes : null);
       append(strategies, 'p', `Settlement band: ${band.map(point => `${point}°F`).join(', ')}. Ranked by highest possible net, then highest minimum net.`);
       if (!suggestions.length) append(strategies, 'p', 'No strategies meet your profit and investment limits throughout this band.');
       else {

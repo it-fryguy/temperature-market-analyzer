@@ -120,13 +120,15 @@ function sizeHedge(base, hedge, settings, minimum) {
   return null;
 }
 
-export function suggestStrategies(sides, temperatures, settings, quantity) {
+export function suggestStrategies(sides, temperatures, settings, quantity, observedOutcomes = null) {
   if (!temperatures.length) return [];
   const outcomes = temperatures.map(point => ({ low: point, high: point }));
+  const eligible = observedOutcomes === null ? sides :
+    sides.filter(side => observedOutcomes.some(outcome => wins(side, outcome)));
   const pairs = [];
-  for (let first = 0; first < sides.length; first++) {
-    for (let second = first + 1; second < sides.length; second++) {
-      const legs = [sides[first], sides[second]];
+  for (let first = 0; first < eligible.length; first++) {
+    for (let second = first + 1; second < eligible.length; second++) {
+      const legs = [eligible[first], eligible[second]];
       pairs.push({ first, second, legs, ask: legs[0].ask + legs[1].ask,
         winners: outcomes.map(outcome => legs.filter(leg => wins(leg, outcome)).length) });
     }

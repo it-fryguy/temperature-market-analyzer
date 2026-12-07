@@ -140,6 +140,20 @@ test('suggested strategies size the hedge to the smallest quantity profitable th
   assert.equal(suggestStrategies(moreSides, band, limits, 10).length, 3);
 });
 
+test('suggested strategies exclude known losing legs from both pairs after an observed high', () => {
+  const eliminated = [leg('Higher than 42°F', 'no', '0.01', 10), leg('Higher than 43°F', 'no', '0.01', 10)];
+  const atBoundary = leg('Higher than 47°F', 'no', '0.10', 10);
+  const sides = [...eliminated, atBoundary, leg('Higher than 46°F', 'yes', '0.10', 10),
+    leg('Higher than 48°F', 'no', '0.20', 10)];
+  const limits = { ...settings, maximum: money('100') };
+  const band = [47, 48, 49];
+  const selected = results => results.flatMap(result => [...result.base, ...(result.hedge ?? [])]);
+  assert.ok(selected(suggestStrategies(sides, band, limits, 10)).some(leg => eliminated.includes(leg)));
+  const legs = selected(suggestStrategies(sides, band, limits, 10, scenarios(sides, 47, 'high')));
+  assert.ok(legs.includes(atBoundary));
+  assert.ok(legs.every(leg => !eliminated.includes(leg)));
+});
+
 test('recognizes the public climate event route and ignores the category listing', () => {
   const slug = 'daily-low-temperature-in-miami-december-3-2026-dec-03-2026';
   const market = new Market();
