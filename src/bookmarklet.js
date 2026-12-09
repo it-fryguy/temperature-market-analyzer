@@ -52,13 +52,13 @@ function install() {
       <header><h2>Temperature Market Analyzer</h2><button id="close" type="button">Close</button></header>
       <p id="status" role="status"></p>
       <button id="load-labels" type="button" hidden>Load labels</button>
-      <p>Ask size and fills are unknown. Results assume every leg fills at its displayed ask. Enter your fee assumptions below.</p>
+      <p>Results assume each leg fills in full at its live ask or suggested limit. Fill quantities are unknown.</p>
       <fieldset class="settings"><legend>Scanner and fee settings</legend>
         <label>Quantity per leg<input id="quantity" inputmode="numeric" value="1"></label>
         <label title="Net profit in dollars when one leg wins">Min profit if 1 wins<input id="minimum" inputmode="decimal" value="0.01"></label>
         <label>Maximum investment ($)<input id="maximum" inputmode="decimal" value="100"></label>
-        <label>Fixed fee per order ($)<input id="fixed" inputmode="decimal" value="0"></label>
-        <label>Fee per contract ($)<input id="perContract" inputmode="decimal" value="0"></label>
+        <label>Fixed fee per order ($)<input id="fixed" inputmode="decimal" value="0.01"></label>
+        <label>Fee per contract ($)<input id="perContract" inputmode="decimal" value="0.01"></label>
         <label><input id="settlement" type="checkbox"> Also charge fees on winning legs at settlement</label>
       </fieldset>
       <fieldset class="settings"><legend>Temperature comparison</legend>
@@ -69,7 +69,7 @@ function install() {
       </fieldset>
       <details open><summary>Quotes and manual quantities</summary>
         <table><thead><tr><th scope="col">Contract</th><th scope="col">Buy YES</th><th scope="col">Buy NO</th></tr></thead><tbody id="contracts"></tbody></table>
-        <small id="limit-note" hidden>Suggested limits use the opposite ask as an estimate. Fill quantity is unknown.</small>
+        <small id="limit-note" hidden>Suggested limits are estimated from the opposite ask.</small>
       </details>
       <h3>Manual portfolio</h3><div id="manual"></div>
       <h3>Equal-quantity pairs</h3><div id="pairs"></div>
@@ -95,6 +95,8 @@ function install() {
   function showResult(parent, result, title) {
     const details = append(parent, 'details');
     append(details, 'summary', title);
+    const limitLegs = result.legs.filter(leg => leg.usesSuggestedLimit);
+    if (limitLegs.length) append(details, 'small', limitLegs.map(describeLeg).join(' + '));
     append(details, 'p', `Upfront ${format(result.investment)} · Worst-case net ${format(result.worst)}`);
     if (result.minimumWithWinner !== null) {
       append(details, 'p', `Minimum net if any leg wins: ${format(result.minimumWithWinner)}`);
@@ -102,6 +104,11 @@ function install() {
     const list = append(details, 'ul');
     for (const outcome of result.results) append(list, 'li', `${outcome.label} · ${format(outcome.profit)}`);
     return details;
+  }
+
+  function describeLeg(leg) {
+    const position = `${leg.side.toUpperCase()} ${leg.lower ? '<' : '>'}${leg.point}°F`;
+    return leg.usesSuggestedLimit ? `${position} (suggested limit ${format(leg.ask)})` : position;
   }
 
   function count(value, allowZero = false) {
@@ -178,10 +185,12 @@ function install() {
       suggestion.textContent = limit === null ? '' : `Suggested limit ${format(limit)}`;
       suggestion.hidden = limit === null;
       if (limit !== null) hasSuggestedLimit = true;
+      const entryPrice = ask ?? limit;
+      const leg = { ...row, ask: entryPrice, usesSuggestedLimit: limit !== null };
       const quantity = count(input.value.trim(), true);
-      if (ask !== null) sides.push({ ...row, ask });
-      if (quantity === null || (quantity > 0 && ask === null)) invalidManual = true;
-      else if (quantity > 0) manualLegs.push({ ...row, ask, quantity });
+      if (entryPrice !== null) sides.push(leg);
+      if (quantity === null || (quantity > 0 && entryPrice === null)) invalidManual = true;
+      else if (quantity > 0) manualLegs.push({ ...leg, quantity });
     }
     get('limit-note').hidden = !hasSuggestedLimit;
 
@@ -231,7 +240,7 @@ function install() {
     const comparisonIndex = comparisonTemperature === null ? -1 : outcomes.findIndex(({ low, high }) =>
       low === high ? low === comparisonTemperature : low < comparisonTemperature && comparisonTemperature < high);
     const filtersValid = settings.minimum !== null && settings.maximum !== null;
-    if (invalidManual) append(manual, 'p', 'Use whole quantities from 0 to 10,000 and select only sides with a current ask.');
+    if (invalidManual) append(manual, 'p', 'Use whole quantities from 0 to 10,000 and select sides with a live ask or suggested limit.');
     else if (!manualLegs.length) append(manual, 'p', 'Enter a quantity beside each side you want to buy.');
     else {
       const result = evaluate(manualLegs, outcomes, settings);
@@ -260,7 +269,7 @@ function install() {
         const list = append(strategies, 'ol');
         for (const suggestion of suggestions) {
           const item = append(list, 'li');
-          const describe = legs => legs.map(leg => `${leg.side.toUpperCase()} ${leg.lower ? '<' : '>'}${leg.point}°F`).join(' + ');
+          const describe = legs => legs.map(describeLeg).join(' + ');
           append(item, 'strong', `${describe(suggestion.base)} · ${quantity} per leg`);
           if (suggestion.hedge) append(item, 'small', `Hedge: ${describe(suggestion.hedge)} · ${suggestion.hedgeQuantity} per leg`);
           append(item, 'small', `Upfront ${format(suggestion.investment)} · Best net ${format(suggestion.best)} · Minimum net ${format(suggestion.worst)}`);
@@ -271,8 +280,11 @@ function install() {
     const matches = scan(sides, outcomes, settings, quantity, projected);
     if (!matches.length) {
       append(pairs, 'p', hasProjection ? `No pairs win on both legs at ${projected}°F and meet your limits.`
-        : 'No pairs meet both limits at the current asks.');
+        : 'No pairs meet both limits at the available prices.');
       return;
+    }
+    if (matches.some(result => result.legs.some(leg => leg.usesSuggestedLimit))) {
+      append(pairs, 'small', '* Uses a suggested limit for this leg.');
     }
     const table = append(pairs, 'table');
     table.setAttribute('aria-label', 'Equal-quantity pairs');
@@ -298,7 +310,12 @@ function install() {
       const row = append(body, 'tr');
       for (const leg of result.legs) {
         append(row, 'td', `${leg.lower ? '<' : '>'}${leg.point}`);
-        append(row, 'td', leg.side === 'yes' ? 'Y' : 'N');
+        const position = leg.side === 'yes' ? 'Y' : 'N';
+        const cell = append(row, 'td', leg.usesSuggestedLimit ? `${position}*` : position);
+        if (leg.usesSuggestedLimit) {
+          cell.title = describeLeg(leg);
+          cell.setAttribute('aria-label', cell.title);
+        }
       }
       const amounts = [[result.investment], [result.best, topBest.has(result.best)],
         [result.bestWithOneWinner], [result.netWithNoWinners]];
