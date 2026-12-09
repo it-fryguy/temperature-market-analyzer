@@ -1,5 +1,5 @@
 ﻿import { UNIT, money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, evaluate, meetsLimits, scan, suggestStrategies } from './model.js';
-import { Market, route, fetchEventLabels } from './market.js';
+import { Market, route, fetchEventLabels, suggestedLimit } from './market.js';
 import { observe } from './observe.js';
 
 const key = Symbol.for('temperature-market-analyzer.stop');
@@ -69,6 +69,7 @@ function install() {
       </fieldset>
       <details open><summary>Quotes and manual quantities</summary>
         <table><thead><tr><th scope="col">Contract</th><th scope="col">Buy YES</th><th scope="col">Buy NO</th></tr></thead><tbody id="contracts"></tbody></table>
+        <small id="limit-note" hidden>Suggested limits use the opposite ask as an estimate. Fill quantity is unknown.</small>
       </details>
       <h3>Manual portfolio</h3><div id="manual"></div>
       <h3>Equal-quantity pairs</h3><div id="pairs"></div>
@@ -134,11 +135,12 @@ function install() {
         for (const side of ['yes', 'no']) {
           const cell = append(tr, 'td');
           const price = append(cell, 'small');
+          const suggestion = append(cell, 'small');
           const input = append(cell, 'input');
           input.inputMode = 'numeric';
           input.placeholder = 'Qty';
           input.setAttribute('aria-label', `${contract.label} ${side.toUpperCase()} quantity`);
-          rows.push({ ...contract, ...threshold(contract.label), side, price, input });
+          rows.push({ ...contract, ...threshold(contract.label), side, price, suggestion, input });
         }
       }
       force = true;
@@ -166,14 +168,22 @@ function install() {
     const sides = [];
     const manualLegs = [];
     let invalidManual = false;
-    for (const { input, price, ...row } of rows) {
-      const ask = latest?.quotes.get(row.id)?.[row.side] ?? null;
-      price.textContent = ask === null ? 'Unavailable' : format(ask);
+    let hasSuggestedLimit = false;
+    for (const { input, price, suggestion, ...row } of rows) {
+      const quote = latest?.quotes.get(row.id);
+      const ask = quote?.[row.side] ?? null;
+      const oppositeAsk = quote?.[row.side === 'yes' ? 'no' : 'yes'] ?? null;
+      const limit = suggestedLimit(ask, oppositeAsk);
+      price.textContent = ask === null ? '--' : format(ask);
+      suggestion.textContent = limit === null ? '' : `Suggested limit ${format(limit)}`;
+      suggestion.hidden = limit === null;
+      if (limit !== null) hasSuggestedLimit = true;
       const quantity = count(input.value.trim(), true);
       if (ask !== null) sides.push({ ...row, ask });
       if (quantity === null || (quantity > 0 && ask === null)) invalidManual = true;
       else if (quantity > 0) manualLegs.push({ ...row, ask, quantity });
     }
+    get('limit-note').hidden = !hasSuggestedLimit;
 
     const manual = get('manual');
     const pairs = get('pairs');

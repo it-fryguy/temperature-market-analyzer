@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { money, threshold, scenarios, projectedSettlement, roundSettlementTemperature, wins, evaluate, scan, suggestStrategies } from '../src/model.js';
-import { Market, fetchEventLabels, requestInfo, route } from '../src/market.js';
+import { Market, fetchEventLabels, requestInfo, route, suggestedLimit } from '../src/market.js';
 import { observe } from '../src/observe.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/market.json', import.meta.url), 'utf8').replace(/^\uFEFF/, ''));
@@ -17,6 +17,17 @@ const leg = (label, side, ask, quantity) => ({ ...threshold(label), label, side,
 const lower = leg('Lower than 46°F', 'yes', '0.30', 2);
 const higher = leg('Higher than 45°F', 'yes', '0.40', 1);
 const cover = leg('Lower than 47°F', 'no', '0.02', 3);
+
+test('suggests a whole-cent limit only for a missing ask with a usable opposite quote', () => {
+  assert.equal(suggestedLimit(null, money('0.85')), money('0.16'));
+  assert.equal(suggestedLimit(null, money('0.845')), money('0.17'));
+  assert.equal(suggestedLimit(null, money('0.01')), money('0.99'));
+  assert.equal(suggestedLimit(null, money('0.99')), money('0.02'));
+  assert.equal(suggestedLimit(money('0.14'), money('0.85')), null);
+  assert.equal(suggestedLimit(null, null), null);
+  assert.equal(suggestedLimit(null, money('0')), null);
+  assert.equal(suggestedLimit(null, money('1')), null);
+});
 
 test('strict thresholds, exact boundaries, and NO complements', () => {
   const results = scenarios([lower, higher, cover]);

@@ -15,7 +15,8 @@ Open the Robinhood site, start the bookmarklet, and navigate to a temperature ev
 - Suggested strategy checks whole-degree settlements within 1°F of the forecast or projected settlement, after any observed bound. It fixes the starting pair at Quantity per leg and uses the smallest qualifying hedge, up to 10,000 contracts per hedge leg. It considers up to four distinct buy sides and applies your profit target and investment limit to the combined position. It ranks up to three strategies by best net, then by minimum net in the band.
 - Enter quantities beside any set of available asks to analyze an unequal or multi-leg portfolio. Expand a result to see net profit or loss for each settlement scenario.
 - Fees default to zero. Enter a fixed per-order and/or per-contract fee. Each leg is treated as one order and its modeled fee rounds up to the next cent when necessary. The optional settlement fee applies the same schedule separately to winning legs. Check your actual fee schedule before interpreting the result.
-- Results assume all selected quantities fill at the quoted asks. The feed supplies neither executable quantity nor simultaneous fills. Missing asks are unavailable, including NO asks when only YES is quoted, and vice versa.
+- Results assume all selected quantities fill at the quoted asks. The feed supplies neither executable quantity nor simultaneous fills.
+- When one side shows `--`, the quote table can show a suggested limit equal to $1.00 minus the opposite side’s fresh ask plus $0.01, rounded up to a whole cent and capped at $0.99. For example, a $0.85 YES ask gives a $0.16 suggested NO limit. Portfolio and scanner calculations use live asks only.
 
 ## Limits
 

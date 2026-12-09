@@ -3,6 +3,13 @@
 const QUOTES = '/marketdata/event/contract/quotes/v1/';
 const EVENT = /\/prediction-markets\/v1\/events\/([^/]+)\/?$/;
 export const FRESH_MS = 5000;
+const CENT = UNIT / 100;
+
+export function suggestedLimit(ask, oppositeAsk) {
+  if (ask !== null || oppositeAsk === null || oppositeAsk <= 0 || oppositeAsk >= UNIT) return null;
+  const limit = UNIT - oppositeAsk + CENT;
+  return Math.min(UNIT - CENT, Math.ceil(limit / CENT) * CENT);
+}
 
 function decode(value) {
   try { return decodeURIComponent(value); } catch { return ''; }
