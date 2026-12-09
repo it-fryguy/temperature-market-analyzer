@@ -94,11 +94,19 @@ export function scan(sides, outcomes, settings, quantity, requiredTemperature = 
     a.legs[0].point - b.legs[0].point || a.legs[1].point - b.legs[1].point);
 }
 
+function winningNet(ask, quantity, orderFee, settings) {
+  return (UNIT - ask) * quantity - orderFee * (settings.settlement ? 2 : 1);
+}
+
 function sizeHedge(base, hedge, settings, minimum) {
   const budget = settings.maximum - base.investment;
   const costPerContract = hedge.ask + 2 * settings.perContract;
+  const higherAsk = Math.max(...hedge.legs.map(leg => leg.ask));
+  const margin = winningNet(higherAsk, 1, settings.perContract, settings);
+  if (margin <= 0) return null;
   if (budget < 2 * settings.fixed) return null;
-  let first = 1;
+  const fixedFees = settings.fixed * (settings.settlement ? 2 : 1);
+  let first = Math.floor(fixedFees / margin) + 1;
   let last = costPerContract > 0 ? Math.min(10_000, Math.floor((budget - 2 * settings.fixed) / costPerContract)) : 10_000;
   // Unrounded fees give necessary bounds. Check actual cent-rounded fees inside them.
   for (const [index, winners] of hedge.winners.entries()) {
@@ -113,6 +121,7 @@ function sizeHedge(base, hedge, settings, minimum) {
     const orderFee = fee(quantity, settings);
     const investment = quantity * hedge.ask + 2 * orderFee;
     if (investment > budget) break;
+    if (winningNet(higherAsk, quantity, orderFee, settings) <= 0) continue;
     const profits = hedge.winners.map((winners, index) => base.results[index].profit +
       winners * (quantity * UNIT - (settings.settlement ? orderFee : 0)) - investment);
     if (profits.every(profit => profit >= minimum)) return { quantity, investment, profits };
@@ -135,6 +144,7 @@ export function suggestStrategies(sides, temperatures, settings, quantity, obser
   }
   const minimum = Math.max(1, settings.minimum);
   const top = [];
+  const baseOrderFee = fee(quantity, settings);
   function rank(pair, base, hedge = null, sizing = null) {
     const profits = sizing?.profits ?? base.results.map(result => result.profit);
     const investment = base.investment + (sizing?.investment ?? 0);
@@ -148,6 +158,7 @@ export function suggestStrategies(sides, temperatures, settings, quantity, obser
     if (top.length > 3) top.pop();
   }
   for (const pair of pairs) {
+    if (pair.legs.some(leg => winningNet(leg.ask, quantity, baseOrderFee, settings) <= 0)) continue;
     const base = evaluate(pair.legs.map(leg => ({ ...leg, quantity })), outcomes, settings);
     if (base.investment > settings.maximum) continue;
     if (base.worst >= minimum) {

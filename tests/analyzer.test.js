@@ -151,6 +151,27 @@ test('suggested strategies size the hedge to the smallest quantity profitable th
   assert.equal(suggestStrategies(moreSides, band, limits, 10).length, 3);
 });
 
+test('suggested strategies exclude legs whose fees consume their winning payout', () => {
+  const band = [33, 34];
+  const limits = { ...settings, fixed: money('0.01'), perContract: money('0.01'),
+    minimum: money('0.01'), maximum: money('100') };
+  const costly = leg('Lower than 35°F', 'yes', '0.99', 1);
+  const sides = [leg('Lower than 34°F', 'no', '0.91', 1), costly,
+    leg('Lower than 30°F', 'no', '0.92', 7), leg('Lower than 32°F', 'no', '0.90', 7)];
+  const screenshot = evaluate(sides, band.map(point => ({ low: point, high: point })), limits);
+  assert.equal(screenshot.investment, money('14.84'));
+  assert.deepEqual(screenshot.results.map(result => result.profit), ['0.16', '1.16'].map(money));
+  const strategies = suggestStrategies(sides, band, limits, 1);
+  assert.ok(strategies.length > 0);
+  assert.ok(strategies.every(({ base, hedge }) => ![...base, ...(hedge ?? [])].includes(costly)));
+
+  const amortized = leg('Lower than 35°F', 'yes', '0.98', 2);
+  const candidates = [amortized, sides[2]];
+  assert.equal(suggestStrategies(candidates, band, limits, 1).length, 0);
+  assert.equal(suggestStrategies(candidates, band, limits, 2).length, 1);
+  assert.equal(suggestStrategies(candidates, band, { ...limits, settlement: true }, 2).length, 0);
+});
+
 test('suggested strategies exclude known losing legs from both pairs after an observed high', () => {
   const eliminated = [leg('Higher than 42°F', 'no', '0.01', 10), leg('Higher than 43°F', 'no', '0.01', 10)];
   const atBoundary = leg('Higher than 47°F', 'no', '0.10', 10);
