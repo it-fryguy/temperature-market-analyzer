@@ -1,24 +1,47 @@
 ﻿# Temperature Market Analyzer design
 
-## Scope
+## Purpose and scope
 
-A self-contained bookmarklet observes successful quote and event responses the current Robinhood page already requests. It clones matching fetch responses and reads matching XHR responses after completion. The optional Load labels button sends one credential-free GET to Robinhood’s public event endpoint. The bookmarklet collects no credentials, stores no data outside the page session, and cannot place orders. Running it again removes the UI and disables its observers.
+The Analyzer is a dependency-free bookmarklet for comparing Buy YES and Buy NO positions in Robinhood daily temperature markets. It evaluates payoff, fees, and capital required using the quotes visible to the current tab. The bookmarklet runs in the page session, keeps its state in memory, and does not place orders. Setup and usage are covered in the README and installer.
 
-## Market state
+## Components
 
-Use exact endpoint matching and ignore order-form requests. Keep up to 32 event routes’ worth of observed metadata in memory and match it by the response’s event slugs, or by the request slug when the response provides none. This retains metadata prefetched within the same tab. On navigation restore matching labels and clear quotes and selected legs. If metadata is missing, offer Load labels and cancel any pending label request on navigation or teardown. Require the requested ID set and returned ID set to match metadata exactly, with one well-formed entry per contract. Null asks are valid and unavailable. Reject stale completions using request start order and expire quotes after five seconds from request start. Incomplete responses never refresh a snapshot.
+| File | Responsibility |
+| --- | --- |
+| `src/observe.js` | Observe matching fetch and completed XHR responses, track navigation, and restore the original browser methods on teardown. |
+| `src/market.js` | Recognize event routes, validate labels and quote snapshots, track freshness, and calculate suggested limit prices. |
+| `src/model.js` | Parse strikes, enumerate settlement scenarios, evaluate payoffs, scan pairs, and size suggested hedges. |
+| `src/bookmarklet.js` | Render the Shadow DOM panel, manage input and selection state, and display results. The panel is a sidebar on desktop and a bottom sheet on narrow screens. |
+| `build.js` | Generate the installer and text bookmarklet with the same bundled payload. |
 
-## Payoff and fees
+## Quote and event state
 
-Accept strict lower/higher temperature labels on one Fahrenheit scale. Require every label to parse before analysis. Enumerate the open intervals and exact boundary points over the real-valued settlement domain. YES pays one dollar when its condition is true. NO pays one dollar otherwise. This conservative domain includes any integer settlement and makes no assumptions about rounding by the venue.
+The observer reads successful responses to matching GET requests already made by the Robinhood page. Quote matching requires the exact Robinhood API quote path and excludes order-form requests. **Load labels** can make one credential-free GET to the public event endpoint. Navigation or teardown cancels an outstanding label request. Running the bookmarklet again or selecting **Close** removes the panel and its observers.
 
-Use integer microdollars and whole contracts. Apply a configurable fixed per-order fee and per-contract fee, round each leg's fee up to a cent, and optionally apply the same schedule to winning legs at settlement. Compare the upfront investment limit and the minimum net profit across outcomes with at least one winning leg after modeled fees. Report worst-case net across all outcomes, including those with no winners. A zero-fee default is a scenario assumption. Ask size, executable liquidity, and simultaneous fills are unknown.
+The market model caches up to 32 event slugs in memory. It uses the aliases returned by the event response or the request slug when aliases are absent. Navigation restores matching cached labels and clears current quotes and selected quantities. Compact labels such as `<47` are normalized for daily Climate temperature events only when the description confirms the same direction, threshold, and Fahrenheit scale.
 
-Scan distinct equal-quantity side pairs at a user-selected quantity. Evaluate manual portfolios with independent quantities, including more than two legs. Automated multi-leg optimization is deferred until its constraints and results can be validated.
+Both the requested and returned contract ID sets must match the active metadata exactly. Null asks represent unavailable sides. Snapshots expire five seconds after request start. Completions from an earlier route or superseded request are discarded. Incomplete responses cannot refresh a snapshot.
 
-## Acceptance criteria
+When an ask is missing and the opposite ask is strictly between $0 and $1, the model estimates a suggested limit as $1 minus the opposite ask plus $0.01, rounded up to a cent and capped at $0.99. A live ask takes precedence. Manual portfolios, the pair scanner, and strategy suggestions can use the estimated limit while its snapshot is fresh. The pair table marks affected legs with an asterisk. Calculations assume the modeled quantities fill at the selected prices. Available size and simultaneous fills are unknown.
 
-- Synthetic tests verify threshold equality, NO complements, fee rounding, budget/profit filters, and manual portfolios.
-- Synthetic tests verify exact endpoint filtering, complete snapshots, nulls, ordering, route changes, and expiry.
-- Installation page and generated payload ship together in docs/ for GitHub Pages. No publishing is performed.
-- Desktop sidebar and mobile bottom sheet both expose quote status, scanner, manual quantities, and teardown.
+## Settlement and fees
+
+The model accepts strict lower-than and higher-than Fahrenheit strikes. It requires every label to parse before analysis. It evaluates open intervals and exact boundaries, including the ranges outside the outer strikes. YES pays $1 per winning contract and NO is the exact complement. At a strike, a strict YES condition is false. General risk calculations use this full settlement domain, subject to any observed bound.
+
+Prices and fees use integer microdollars. The default fixed fee is $0.01 per order and the default variable fee is $0.01 per contract. These are editable modeling inputs. Each leg is modeled as one order, and its fixed-plus-variable fee rounds up to the next cent. Optional settlement fees use the same schedule on winning legs and are off by default. Upfront investment is the purchase cost plus entry fees. Net is payout minus investment and any settlement fees.
+
+## Temperature inputs
+
+- **Forecast:** The entered temperature adds a comparison result to the pair table. The pair and manual portfolio risk calculations retain the full settlement domain.
+- **Observed daily extreme:** A running low is an upper bound and a running high is a lower bound on settlement. With an observation alone, the input is used as entered on the contract settlement scale.
+- **Observed extreme with a rest-of-day forecast:** Project the lower of the two inputs for a daily low, or the higher for a daily high. Round the projection and the observed bound to whole Fahrenheit degrees, with halves away from zero. The scanner requires both legs to win at the projection. Risk calculations remain bounded by the observation.
+
+## Analysis functions
+
+- **Manual portfolio:** Evaluate independently selected whole quantities from 0 to 10,000 per side. Show net by scenario and flag whether the overall position meets the configured investment and profit limits.
+- **Pair scanner:** Evaluate every pair of distinct eligible buy sides at the same quantity. The defaults are one contract per leg, $100 maximum investment, and $0.01 minimum net. A pair qualifies if it stays within the budget and clears both a positive net and the selected minimum in every scenario with at least one winner. Report best net, highest net with exactly one winner, and net if neither wins, where applicable. Sort by the highest no-winner net, highest one-winner net, lowest investment, lowest best net as the next tie-breaker, and then the two strike temperatures. The sort treats an absent no-winner scenario as zero and an absent one-winner scenario as last.
+- **Suggested strategy:** Round the forecast or projected settlement to a whole degree and test that point and the two adjacent whole degrees. Apply the observed bound where relevant. Start with two distinct sides at the selected quantity. If the starting pair misses the band-wide target, try a disjoint two-side hedge with the smallest qualifying common quantity up to 10,000 per hedge leg. Each leg must have positive standalone net when it wins at its modeled quantity. Evaluate the combined position against the upfront budget and a positive minimum net at every point in the band. Return up to three distinct strategies ranked by highest best net, then highest minimum net, then lowest upfront investment. This search is limited to a starting pair and an optional hedge pair.
+
+## Verification
+
+The automated tests cover threshold equality and NO complements, cent-rounded fees, manual portfolios, pair filters and ordering, observed bounds, rest-of-day projections, hedge sizing and ranking, suggested limits, and quote lifecycle. The distribution test checks that the generated installer and text bookmarklet contain the same executable payload. Run `npm test` from the Analyzer project.
